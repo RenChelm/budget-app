@@ -11,6 +11,7 @@ from ui.inputs.date_input import DateInput
 from ui.common.expanding_popup import ExpandingPopup
 from ui.inputs.number_input import NumberInput
 from ui.inputs.text_box import TextBox
+from ui.transactions.refund_popup import RefundPopup
 from ui.common.color_utils import CONFIRM_COLOR, contrast_color
 
 class EditTransactionPopup(ExpandingPopup):
@@ -79,8 +80,17 @@ class EditTransactionPopup(ExpandingPopup):
         )
         delete_btn.bind(on_release=lambda inst: self.delete(index))
 
+        # Only purchases can be refunded, not refunds or other money coming in (negative amounts) #
+        # It shares the row with Delete and Save so this popup stays the same size as the add popup #
+        self.refund_btn = None
+        if entry["amount"] > 0:
+            self.refund_btn = Button(text="Refund", color=(1, 1, 1, 1))
+            self.refund_btn.bind(on_release=lambda inst: self.open_refund(index))
+
         btn_row = BoxLayout(size_hint=(1, None), height=dp(44), spacing=dp(10))
         btn_row.add_widget(delete_btn)
+        if self.refund_btn is not None:
+            btn_row.add_widget(self.refund_btn)
         btn_row.add_widget(save_btn)
 
         layout.add_widget(amount_input_box)
@@ -130,6 +140,10 @@ class EditTransactionPopup(ExpandingPopup):
     def delete(self, index):
         self.app.delete_entry(index)
         self.dismiss()
+
+    def open_refund(self, index):
+        # Refunds the purchase as it was saved; once the refund is added, this popup closes too #
+        RefundPopup(self.app, index, on_added=self.dismiss).open()
 
     def open_category_window_for_edit(self, index, category_btn):
         CategorySelectPopup(self.app, category_btn).open()

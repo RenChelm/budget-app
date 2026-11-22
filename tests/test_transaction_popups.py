@@ -280,8 +280,134 @@ def test_edit_popup_has_delete_on_the_left_and_a_green_save_on_the_right(tmp_pat
     delete_btn = next(w for w in popup.content.walk() if isinstance(w, Button) and w.text == "Delete")
 
     assert save_btn.parent is delete_btn.parent
-    assert save_btn.parent.children == [save_btn, delete_btn]     # Kivy lists children right to left #
+    assert save_btn.parent.children[0] is save_btn      # Kivy lists children right to left #
+    assert save_btn.parent.children[-1] is delete_btn   # Refund sits between them on purchases #
     assert tuple(save_btn.background_color) == CONFIRM_COLOR
+
+
+## REFUND ##
+
+PURCHASE = {
+    "amount": 70.0,
+    "timestamp": datetime(2026, 9, 3, 18, 45),
+    "category": {"name": "Games", "color": [0.3, 0.6, 0.9, 1]},
+    "note": None,
+    "retailer": "Steam",
+    "brand": None
+}
+
+
+def test_edit_popup_has_a_refund_button_between_delete_and_save(tmp_path, kivy_window):
+    from kivy.uix.button import Button
+
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [PURCHASE]
+    popup = EditTransactionPopup(fake_app, 0)
+
+    save_btn = next(w for w in popup.content.walk() if isinstance(w, Button) and w.text == "Save")
+    delete_btn = next(w for w in popup.content.walk() if isinstance(w, Button) and w.text == "Delete")
+
+    assert popup.refund_btn.text == "Refund"
+    assert save_btn.parent.children == [save_btn, popup.refund_btn, delete_btn]     # Kivy lists children right to left #
+
+
+@pytest.mark.parametrize("amount", [-70.0, 0.0])
+def test_edit_popup_has_no_refund_button_for_money_coming_in(tmp_path, kivy_window, amount):
+    from kivy.uix.button import Button
+
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [{**PURCHASE, "amount": amount}]
+    popup = EditTransactionPopup(fake_app, 0)
+
+    assert popup.refund_btn is None
+    assert not any(isinstance(w, Button) and w.text == "Refund" for w in popup.content.walk())
+
+
+def test_refund_button_opens_the_refund_popup_for_that_purchase(tmp_path, kivy_window, monkeypatch):
+    from ui.transactions.refund_popup import RefundPopup
+
+    opened = []
+    monkeypatch.setattr(RefundPopup, "open", lambda self, *args, **kwargs: opened.append(self))
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [PURCHASE]
+    popup = EditTransactionPopup(fake_app, 0)
+
+    popup.refund_btn.dispatch("on_release")
+
+    assert len(opened) == 1
+    assert opened[0].index == 0
+
+
+def test_refund_popup_starts_with_the_full_purchase_amount_and_says_where_it_counts(tmp_path, kivy_window):
+    from ui.transactions.refund_popup import RefundPopup
+
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [PURCHASE]
+    popup = RefundPopup(fake_app, 0)
+
+    assert popup.amount_input_box.text == "70.00"
+    assert popup.amount_input_box.input_filter == "float"
+    assert "(Sep 3)" in popup.message_label.text
+
+
+def test_adding_a_refund_saves_a_negative_copy_at_the_purchases_time(tmp_path, kivy_window):
+    from ui.transactions.refund_popup import RefundPopup
+
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [PURCHASE]
+    closed = []
+    popup = RefundPopup(fake_app, 0, on_added=lambda: closed.append(True))
+    popup.amount_input_box.text = "25"
+
+    popup.add_refund()
+
+    assert fake_app.saved_amounts == [PURCHASE, {**PURCHASE, "amount": -25.0, "note": "Refund"}]
+    assert fake_app.update_display_calls == 1
+    assert closed == [True]
+    with open(fake_app.transactions_file) as f:
+        saved = json.load(f)
+    assert saved[1]["amount"] == -25.0
+    assert saved[1]["timestamp"] == "2026-09-03 18:45:00"
+
+
+@pytest.mark.parametrize("text, error", [
+    ("abc", "Please enter a valid number."),
+    ("0", "A refund has to be more than $0."),
+    ("-5", "A refund has to be more than $0."),
+    ("70.01", "A refund can't be more than the purchase ($70.00)."),
+])
+def test_refund_popup_rejects_bad_amounts(tmp_path, kivy_window, text, error):
+    from ui.transactions.refund_popup import RefundPopup
+
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [PURCHASE]
+    closed = []
+    popup = RefundPopup(fake_app, 0, on_added=lambda: closed.append(True))
+    popup.amount_input_box.text = text
+
+    popup.add_refund()
+
+    assert fake_app.saved_amounts == [PURCHASE]
+    assert fake_app.errors == [error]
+    assert fake_app.update_display_calls == 0
+    assert closed == []
+
+
+def test_adding_a_refund_closes_the_edit_popup_too(tmp_path, kivy_window, monkeypatch):
+    from ui.transactions.refund_popup import RefundPopup
+
+    opened = []
+    monkeypatch.setattr(RefundPopup, "open", lambda self, *args, **kwargs: opened.append(self))
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [PURCHASE]
+    popup = EditTransactionPopup(fake_app, 0)
+    dismissed = []
+    popup.dismiss = lambda *args: dismissed.append(True)
+
+    popup.open_refund(0)
+    opened[0].add_refund()
+
+    assert dismissed == [True]
 
 
 ## NUMBER PAD ##

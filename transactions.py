@@ -23,6 +23,15 @@ def replace_category(transactions, old_name, category):
         for entry in transactions
     ]
 
+## REFUNDS ##
+
+def refund_for(entry, amount):
+    # A refund of `amount` (more than 0) for the purchase `entry`: a negative copy of it, at the purchase's own time, #
+    # so it comes off the spending of the week the purchase was in (and anything that week added to or subtracted #
+    # from the next one) instead of the week it was refunded in #
+    note = entry.get("note")
+    return {**entry, "amount": -amount, "note": f"Refund: {note}" if note else "Refund"}
+
 ## SORTING ##
 
 def sorted_transactions(transactions, start, end, sort_by, descending):

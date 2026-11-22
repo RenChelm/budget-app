@@ -786,6 +786,23 @@ def test_subtracting_an_overspend_lowers_this_weeks_budget(app):
     assert app.left_label.text == "Left: $70.00\n($30.00 subtracted)"
 
 
+def test_refunding_last_weeks_purchase_lowers_what_was_subtracted_from_this_week(app):
+    from ui.transactions.refund_popup import RefundPopup
+
+    last_start = _spend_last_week(app, 180.0)
+    app.set_carry_over(_week(app, last_start), True)
+    assert app.left_label.text == "Left: $20.00\n($80.00 subtracted)"
+
+    popup = RefundPopup(app, 0)
+    popup.amount_input_box.text = "70"
+    popup.add_refund()
+
+    # The refund counts in last week, which now went $10 over instead of $80 #
+    assert app.saved_amounts[1]["timestamp"] == app.saved_amounts[0]["timestamp"]
+    assert app.left_label.text == "Left: $90.00\n($10.00 subtracted)"
+    assert app.spent_label.text == "Spent: $0.00"
+
+
 def test_switching_modes_hides_carry_overs_until_switching_back(app):
     last_start = _spend_last_week(app, 60.0)
     app.set_carry_over(_week(app, last_start), True)

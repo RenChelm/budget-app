@@ -6,6 +6,7 @@ import pytest
 from transactions import (
     add_transaction,
     delete_transaction,
+    refund_for,
     rename_in_transactions,
     replace_category,
     sorted_transactions,
@@ -94,6 +95,29 @@ def test_replace_category_swaps_it_into_every_transaction_that_used_it(transacti
     replaced = replace_category(transactions, "Food", groceries)
 
     assert [entry["category"] for entry in replaced] == [groceries, GAS, None]
+
+
+## REFUNDS ##
+
+def test_refund_for_is_a_negative_copy_of_the_purchase_at_its_time():
+    purchase = make_entry(70.0, 3, FOOD, retailer="Steam", brand="Valve")
+
+    assert refund_for(purchase, 25.0) == {**purchase, "amount": -25.0, "note": "Refund"}
+
+
+def test_refund_for_keeps_the_purchases_note():
+    purchase = make_entry(70.0, 3, note="Headphones")
+
+    assert refund_for(purchase, 70.0)["note"] == "Refund: Headphones"
+
+
+def test_refund_for_leaves_the_purchase_as_it_was():
+    purchase = make_entry(70.0, 3, FOOD)
+    before = copy.deepcopy(purchase)
+
+    refund_for(purchase, 70.0)
+
+    assert purchase == before
 
 
 ## SORTING ##
