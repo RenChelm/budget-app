@@ -4,8 +4,9 @@ from kivy.metrics import dp
 
 from datetime import datetime
 
-from transactions import update_transaction
+from transactions import in_budget, update_transaction
 from ui.transactions.advanced_section import AdvancedSection
+from ui.inputs.check_row import CheckRow
 from ui.identifiers.category_select_popup import CategorySelectPopup
 from ui.inputs.date_input import DateInput
 from ui.common.expanding_popup import ExpandingPopup
@@ -47,6 +48,9 @@ class EditTransactionPopup(ExpandingPopup):
             height=dp(40)
         )
         note_input_box.text = entry.get("note") or ""
+
+        # Unticked, the transaction counts toward nothing (spent, left, graphs or counts) #
+        self.in_budget_row = CheckRow("Include in budget", active=in_budget(entry))
 
         category_btn = Button(
             text=existing_cat["name"] if isinstance(existing_cat, dict) else "Uncategorized",
@@ -97,6 +101,7 @@ class EditTransactionPopup(ExpandingPopup):
         layout.add_widget(self.date_input_box)
         layout.add_widget(category_btn)
         layout.add_widget(note_input_box)
+        layout.add_widget(self.in_budget_row)
         layout.add_widget(self.advanced)
         layout.add_widget(btn_row)
 
@@ -126,7 +131,8 @@ class EditTransactionPopup(ExpandingPopup):
             "category": getattr(self.app, "selected_category", entry["category"]),
             "note": new_note if new_note else None,
             "retailer": self.advanced.choices["retailer"],
-            "brand": self.advanced.choices["brand"]
+            "brand": self.advanced.choices["brand"],
+            "in_budget": self.in_budget_row.active
         }
 
         # A new date keeps the original time of day; blank leaves the date unchanged #

@@ -1,6 +1,8 @@
 from calendar import monthrange
 from datetime import datetime, timedelta
 
+from transactions import in_budget
+
 ## PERIOD BOUNDARIES (MONTHLY: PERIODS START ON A DAY OF THE MONTH) ##
 
 def _month_day(year, month, day):
@@ -135,7 +137,8 @@ def name_totals(entries, key):
     return [{"name": name, "amount": amount} for name, amount in sorted(totals.items(), key=lambda item: item[1], reverse=True)]
 
 def summarize_week(transactions, start, end, weekly_max, now, carried_in=0):
-    entries = [entry for entry in transactions if start <= entry["timestamp"] < end]
+    # Transactions left out of the budget don't count toward any of it #
+    entries = [entry for entry in transactions if start <= entry["timestamp"] < end and in_budget(entry)]
     spent = sum(entry["amount"] for entry in entries)
 
     totals = category_totals(entries)
@@ -201,7 +204,7 @@ def history_periods(transactions, settings, now, since=None):
         spent = sum(week["spent"] for week in weeks)
         incoming = 0 if weekly else sum(week["carried_in"] for week in weeks)
         budget = sum(week["weekly_max"] for week in weeks) + incoming if weekly_max is not None else None
-        entries = [entry for entry in transactions if start <= entry["timestamp"] < end]
+        entries = [entry for entry in transactions if start <= entry["timestamp"] < end and in_budget(entry)]
         period = {
             "start": start,
             "end": end,

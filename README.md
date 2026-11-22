@@ -5,6 +5,7 @@ A mobile-friendly personal finance tracker built with **Python** and the **Kivy 
 ## Features
 
 - **Transaction Management**: Add transactions to the week you're viewing, including past weeks you missed, and tap any transaction to edit or delete it. Amount fields open the number pad on Android.
+- **Include in Budget**: Untick Include in budget when adding or editing a transaction to leave it out of the budget. It stays in its week's list, dimmed and marked "Not in budget", but counts toward nothing: not Spent, Left or Over by, not what's added to or subtracted from the next week, not the transaction count, and not Spending History's week rows or graphs. Refunding a purchase left out of the budget leaves the refund out too.
 - **Refunds**: Tap a purchase and then Refund to add its refund, which starts at the full amount and can be lowered for a partial refund. The refund is saved as a negative copy of the purchase (same category, retailer/platform and brand/creator, noted "Refund") dated at the purchase's own time, so it comes off the spending of the week the purchase was in, along with anything that week added to or subtracted from the next one. A refund can't be more than the purchase.
 - **Transaction Dates**: Pick the date a transaction happened with Android's date picker, or leave it blank to use the current time. Dates can be changed when editing.
 - **Weekly Transactions View**: The main page shows the current week's transactions. Swipe sideways (or tap the arrows) to move between the weeks of the current budget period.
@@ -104,7 +105,7 @@ Key build configuration:
 
 - `main.py`: Entry point and core application logic, plus the function that writes the main page's Spent, Left and Transactions lines.
 - `budget_periods.py`: Self contained functions that handle budget period/week boundaries, weekly max history, and week summaries (no Kivy, so it's easy to test).
-- `transactions.py`: Self contained functions that add, change, delete, rename and refund transactions and sort a week's transactions, each returning a new list instead of changing the old one (no Kivy, so it's easy to test).
+- `transactions.py`: Self contained functions that add, change, delete, rename and refund transactions, tell whether one is in the budget and sort a week's transactions, each returning a new list instead of changing the old one (no Kivy, so it's easy to test).
 - `storage.py`: Self contained functions that read and write the app's JSON files and turn what was read into what the app works with, plus the `SavedData` methods the app (and the popups through it) use to keep and save each new list. The only place files are read or written.
 - `android_src/org/ren/budgetapp/BackSwipeFilter.java`: Java class (added to the build with `android.add_src`) that keeps Android's edge back swipe from also counting as a tap on whatever it starts on.
 - `ui/common/back_screen.py`: Self contained base class for screens with a titled top bar and back button.
@@ -114,6 +115,7 @@ Key build configuration:
 - `ui/buttons/chevron_button.py`: Self contained class for the chevron icon button (back button and week arrows).
 - `ui/buttons/menu_button.py`: Self contained class for the three-bar menu icon button (WIP).
 - `ui/buttons/rounded_button.py`: Self contained class for buttons with rounded corners (rounded as much as the entry rows) that darken while pressed, used for the four buttons at the bottom of the main page.
+- `ui/inputs/check_row.py`: Self contained class for a checkbox with its label, where tapping the label ticks it too (Include in budget).
 - `ui/inputs/choice_row.py`: Self contained class for a row of buttons where exactly one option is selected (budget period type and week start day).
 - `ui/inputs/date_input.py`: Self contained class for the date field that opens Android's date picker (typed on desktop).
 - `ui/inputs/number_input.py`: Self contained class for numeric text inputs that open the number pad on Android.

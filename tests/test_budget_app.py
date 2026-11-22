@@ -786,6 +786,18 @@ def test_subtracting_an_overspend_lowers_this_weeks_budget(app):
     assert app.left_label.text == "Left: $70.00\n($30.00 subtracted)"
 
 
+def test_info_panel_leaves_out_transactions_not_in_the_budget(app):
+    app.update_budget({"mode": "weekly"}, 100.0)
+    now = datetime.now()
+    app.saved_amounts = [make_entry(30.0, now), {**make_entry(500.0, now), "in_budget": False}]
+    app.update_display()
+
+    assert app.spent_label.text == "Spent: $30.00"
+    assert app.left_label.text == "Left: $70.00"
+    assert app.trans_label.text == "Transactions: 1"
+    assert len(current_page(app).rv.data) == 2       # Still listed #
+
+
 def test_refunding_last_weeks_purchase_lowers_what_was_subtracted_from_this_week(app):
     from ui.transactions.refund_popup import RefundPopup
 

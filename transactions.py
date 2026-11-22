@@ -1,6 +1,11 @@
 ## TRANSACTION LISTS (EACH CHANGE RETURNS A NEW LIST AND LEAVES THE OLD ONE AS IT WAS) ##
-# A transaction is {"amount", "timestamp", "category", "note", "retailer", "brand"}; older ones may lack the last two #
+# A transaction is {"amount", "timestamp", "category", "note", "retailer", "brand", "in_budget"}; older ones may lack the last three #
 # Transactions are told apart by their place in the saved list #
+
+def in_budget(entry):
+    # A transaction left out of the budget counts toward nothing (spent, left, graphs or counts) but stays in its week's list #
+    # Ones saved before this could be changed are in the budget #
+    return entry.get("in_budget", True)
 
 def add_transaction(transactions, entry):
     return transactions + [entry]

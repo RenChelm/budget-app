@@ -285,6 +285,64 @@ def test_edit_popup_has_delete_on_the_left_and_a_green_save_on_the_right(tmp_pat
     assert tuple(save_btn.background_color) == CONFIRM_COLOR
 
 
+## INCLUDE IN BUDGET ##
+
+def test_add_popup_includes_new_transactions_in_the_budget(tmp_path, kivy_window):
+    fake_app = FakeApp(tmp_path)
+    popup = AddTransactionPopup(fake_app)
+    popup.amount_input_box.text = "5"
+
+    assert popup.in_budget_row.checkbox.active is True
+    popup.save_text()
+
+    assert fake_app.saved_amounts[0]["in_budget"] is True
+
+
+def test_add_popup_can_leave_a_transaction_out_of_the_budget(tmp_path, kivy_window):
+    fake_app = FakeApp(tmp_path)
+    popup = AddTransactionPopup(fake_app)
+    popup.amount_input_box.text = "500"
+    popup.in_budget_row.checkbox.active = False
+
+    popup.save_text()
+
+    assert fake_app.saved_amounts[0]["in_budget"] is False
+    with open(fake_app.transactions_file) as f:
+        assert json.load(f)[0]["in_budget"] is False
+
+
+@pytest.mark.parametrize("details, ticked", [({}, True), ({"in_budget": True}, True), ({"in_budget": False}, False)])
+def test_edit_popup_shows_whether_the_transaction_is_in_the_budget(tmp_path, kivy_window, details, ticked):
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [{"amount": 5.0, "timestamp": datetime.now(), "category": None, "note": None, **details}]
+
+    popup = EditTransactionPopup(fake_app, 0)
+
+    assert popup.in_budget_row.checkbox.active is ticked
+
+
+def test_save_edit_can_put_a_transaction_back_in_the_budget(tmp_path, kivy_window):
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [{"amount": 5.0, "timestamp": datetime.now(), "category": None, "note": None, "in_budget": False}]
+    popup = EditTransactionPopup(fake_app, 0)
+    popup.in_budget_row.checkbox.active = True
+
+    popup.save_edit(0, "5", "")
+
+    assert fake_app.saved_amounts[0]["in_budget"] is True
+
+
+def test_include_in_budget_sits_under_the_note_in_both_popups(tmp_path, kivy_window):
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [{"amount": 5.0, "timestamp": datetime.now(), "category": None, "note": None}]
+
+    for popup in (AddTransactionPopup(fake_app), EditTransactionPopup(fake_app, 0)):
+        layout = popup.in_budget_row.parent
+        above = layout.children[layout.children.index(popup.in_budget_row) + 1]     # Kivy lists children bottom to top #
+        assert above.hint_text == "Enter Note (Optional)"
+        assert popup.in_budget_row.label.text == "Include in budget"
+
+
 ## REFUND ##
 
 PURCHASE = {
@@ -391,6 +449,17 @@ def test_refund_popup_rejects_bad_amounts(tmp_path, kivy_window, text, error):
     assert fake_app.errors == [error]
     assert fake_app.update_display_calls == 0
     assert closed == []
+
+
+def test_refund_popup_says_a_refund_of_a_purchase_not_in_the_budget_isnt_either(tmp_path, kivy_window):
+    from ui.transactions.refund_popup import RefundPopup
+
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [{**PURCHASE, "in_budget": False}]
+
+    popup = RefundPopup(fake_app, 0)
+
+    assert popup.message_label.text == "The refund is dated on the day of the purchase (Sep 3). Like the purchase, it isn't in the budget."
 
 
 def test_adding_a_refund_closes_the_edit_popup_too(tmp_path, kivy_window, monkeypatch):

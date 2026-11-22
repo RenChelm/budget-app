@@ -135,3 +135,19 @@ def test_sorted_transactions_by_amount_breaks_ties_by_date():
     pairs = sorted_transactions(transactions, datetime(2026, 10, 1), datetime(2026, 11, 1), "amount", False)
 
     assert [index for index, _ in pairs] == [2, 0, 1]
+
+
+## LEFT OUT OF THE BUDGET ##
+
+def test_transactions_are_in_the_budget_unless_left_out():
+    from transactions import in_budget
+
+    assert in_budget(make_entry(5.0, 1)) is True                       # Saved before the setting existed #
+    assert in_budget(make_entry(5.0, 1, in_budget=True)) is True
+    assert in_budget(make_entry(5.0, 1, in_budget=False)) is False
+
+
+def test_refund_for_keeps_the_purchase_out_of_the_budget_if_it_was():
+    purchase = make_entry(70.0, 3, in_budget=False)
+
+    assert refund_for(purchase, 70.0)["in_budget"] is False

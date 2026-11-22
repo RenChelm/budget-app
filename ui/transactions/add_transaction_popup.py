@@ -7,6 +7,7 @@ from datetime import datetime
 from transactions import add_transaction
 from ui.transactions.advanced_section import AdvancedSection
 from ui.identifiers.category_select_popup import CategorySelectPopup
+from ui.inputs.check_row import CheckRow
 from ui.inputs.date_input import DateInput
 from ui.common.expanding_popup import ExpandingPopup
 from ui.inputs.number_input import NumberInput
@@ -43,6 +44,9 @@ class AddTransactionPopup(ExpandingPopup):
             height=dp(40)
         )
 
+        # Unticked, the transaction counts toward nothing (spent, left, graphs or counts) #
+        self.in_budget_row = CheckRow("Include in budget")
+
         self.category_btn.bind(on_release=lambda x: self.open_category_window())
 
         # Optional retailer and brand, hidden until Advanced is tapped #
@@ -55,6 +59,7 @@ class AddTransactionPopup(ExpandingPopup):
         layout.add_widget(self.date_input_box)
         layout.add_widget(self.category_btn)
         layout.add_widget(self.note_input_box)
+        layout.add_widget(self.in_budget_row)
         layout.add_widget(self.advanced)
         layout.add_widget(save_btn)
 
@@ -94,7 +99,8 @@ class AddTransactionPopup(ExpandingPopup):
             "category": getattr(self.app, "selected_category", None),
             "note": value_note if value_note else None,
             "retailer": self.advanced.choices["retailer"],
-            "brand": self.advanced.choices["brand"]
+            "brand": self.advanced.choices["brand"],
+            "in_budget": self.in_budget_row.active
         }
 
         self.app.save_transactions(add_transaction(self.app.saved_amounts, entry))

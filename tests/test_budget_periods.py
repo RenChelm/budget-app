@@ -266,6 +266,16 @@ def test_summarize_week_status_and_days_left(now, status, days_left):
     assert week["days_left"] == days_left
 
 
+def test_summarize_week_leaves_out_transactions_not_in_the_budget():
+    transactions = [make_entry(30.0, WEEK_START, FOOD), {**make_entry(500.0, WEEK_START, GAS), "in_budget": False}]
+
+    week = summarize_week(transactions, WEEK_START, WEEK_END, 100.0, datetime(2026, 11, 1))
+
+    assert (week["spent"], week["count"], week["left"]) == (30.0, 1, 70.0)
+    assert week["top_category"]["name"] == "Food"
+    assert week["top_share"] == 1
+
+
 ## HISTORY ##
 
 def test_history_periods_runs_from_oldest_transaction_to_current_period():
@@ -616,3 +626,29 @@ def test_format_period_names_weekly_periods_by_month():
     assert format_period(datetime(2026, 10, 5), datetime(2026, 11, 2), "weekly", with_year=True) == "October 2026"
     assert format_period(datetime(2026, 10, 5), datetime(2026, 11, 2), "weekly") == "October"
     assert format_period(datetime(2026, 10, 15), datetime(2026, 11, 15), "monthly", with_year=True) == "Oct 15 – Nov 14, 2026"
+
+
+
+## LEFT OUT OF THE BUDGET ##
+
+def test_history_periods_leave_transactions_not_in_the_budget_out_of_totals_and_graphs():
+    transactions = [
+        {**make_entry(8.0, datetime(2026, 10, 16), FOOD), "retailer": "Walmart", "brand": "Lay's"},
+        {**make_entry(900.0, datetime(2026, 10, 16), GAS), "retailer": "Costco", "brand": "Kirkland", "in_budget": False},
+    ]
+
+    period = history_periods(transactions, make_settings(start_day=15), datetime(2026, 11, 3))[-1]
+
+    assert period["spent"] == 8.0
+    assert [c["name"] for c in period["categories"]] == ["Food"]
+    assert period["retailers"] == [{"name": "Walmart", "amount": 8.0}]
+    assert period["brands"] == [{"name": "Lay's", "amount": 8.0}]
+
+
+def test_transactions_not_in_the_budget_dont_change_what_carries_over():
+    transactions = [make_entry(70.0, datetime(2026, 10, 6)), {**make_entry(400.0, datetime(2026, 10, 7)), "in_budget": False}]
+
+    weeks = weekly_weeks(transactions, [answer(OCT_5, OCT_12)])
+
+    assert weeks[OCT_5]["carry_over"]["amount"] == 30.0
+    assert weeks[OCT_12]["carried_in"] == 30.0

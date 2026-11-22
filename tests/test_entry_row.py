@@ -120,6 +120,7 @@ def test_row_data_formats_a_categorized_transaction():
         "note_text": "lunch",
         "index": 7,
         "category_color": [1, 0.6, 0.2, 1],
+        "in_budget": True,
     }
 
 
@@ -127,3 +128,24 @@ def test_row_data_for_an_uncategorized_transaction_without_a_note():
     row = row_data(0, {"amount": 2.0, "timestamp": datetime(2026, 10, 3, 9, 0), "category": None, "note": None})
 
     assert (row["category_text"], row["category_color"], row["note_text"]) == ("Uncategorized", UNCATEGORIZED_ROW_COLOR, "")
+
+
+## LEFT OUT OF THE BUDGET ##
+
+def test_row_data_marks_a_transaction_left_out_of_the_budget():
+    entry = {"amount": 70.0, "timestamp": datetime(2026, 10, 3, 9, 0), "category": None, "note": None, "in_budget": False}
+
+    row = row_data(0, entry)
+
+    assert row["amount_text"] == "Not in budget · $70.00"
+    assert row["in_budget"] is False
+
+
+def test_row_left_out_of_the_budget_is_dimmed_until_put_back(entry_row):
+    from ui.transactions.entry_row import NOT_IN_BUDGET_OPACITY
+
+    entry_row.in_budget = False
+    assert entry_row.opacity == NOT_IN_BUDGET_OPACITY
+
+    entry_row.in_budget = True
+    assert entry_row.opacity == 1

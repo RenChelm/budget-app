@@ -4,7 +4,7 @@ from kivy.uix.label import Label
 from kivy.metrics import dp
 
 from budget_periods import format_money
-from transactions import add_transaction, refund_for
+from transactions import add_transaction, in_budget, refund_for
 from ui.common.color_utils import CONFIRM_COLOR
 from ui.common.expanding_popup import ExpandingPopup
 from ui.inputs.number_input import NumberInput
@@ -43,9 +43,10 @@ class RefundPopup(ExpandingPopup):
             height=dp(40)
         )
 
+        # A refund keeps the purchase's Include in budget setting #
+        dated = f"The refund is dated on the day of the purchase ({entry['timestamp']:%b} {entry['timestamp'].day})"
         self.message_label = Label(
-            text=f"The refund is dated on the day of the purchase ({entry['timestamp']:%b} {entry['timestamp'].day}), "
-                 f"so it comes off that week's spending.",
+            text=f"{dated}, so it comes off that week's spending." if in_budget(entry) else f"{dated}. Like the purchase, it isn't in the budget.",
             size_hint_y=None,
             halign="center",
             valign="middle",
