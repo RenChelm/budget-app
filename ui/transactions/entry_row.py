@@ -24,11 +24,67 @@ _MOTION_CONTROL = os.path.normpath(os.path.join(os.path.dirname(__file__), "..",
 CATEGORY_FONT = _MOTION_CONTROL if os.path.exists(_MOTION_CONTROL) else "Roboto"   # assets/fonts/ isn't in git, so a fresh copy uses Kivy's own font #
 TEXT_INSET = dp(8)                                  # Room between the text and the row's left/right edges; clears the rounded corners #
 AMOUNT_FONT_SIZE = ROW_HEIGHT * 0.38                # Its line is a bit under half the row's height #
-NOTE_FONT_SIZE = ROW_HEIGHT * 0.19                  # Each of its lines is a bit under a quarter of the row's height #
-NOTE_WIDTH = 1 / 2                                  # Share of the row's width the note runs across before wrapping; the retailer and brand get the rest #
+PAYMENT_METHOD_FONT_SIZE = ROW_HEIGHT * 0.30        # A bit smaller than the amount above it #
+NOTE_FONT_SIZE = ROW_HEIGHT * 0.30                  # A short note's size; longer notes shrink to fit, down to NAME_FONT_SIZE #
+NAME_FONT_SIZE = ROW_HEIGHT * 0.19                  # The retailer and brand, and the smallest a note gets #
+NOTE_FONT_STEP = dp(1)                              # A note shrinks this much at a time until it fits #
+LEFT_WIDTH = 1 / 2                                  # Share of the row's width for the amount and payment method; the note, retailer and brand get the rest #
 NOTE_LINES = 2                                      # Anything past the second line is left off #
 DATE_FONT_SIZE = dp(11)                             # Small but legible #
 NOT_IN_BUDGET_TEXT = "Not in budget"
+
+def lines_shown(label):
+    # How many lines of a wrapping label's text are drawn (none when it's blank) #
+    # Kivy keeps no public count, so this reads the lines its text layout made, which stop at the label's height #
+    return len(label._label._cached_lines) if label.text else 0
+
+## SIZING THE NOTE TO FIT ##
+# Sizes are whole steps, so only a handful of font sizes are ever loaded and measured #
+
+NOTE_SIZES = [NOTE_FONT_SIZE - step * NOTE_FONT_STEP for step in range(int((NOTE_FONT_SIZE - NAME_FONT_SIZE) / NOTE_FONT_STEP) + 1)]
+if NOTE_SIZES[-1] > NAME_FONT_SIZE:
+    NOTE_SIZES.append(NAME_FONT_SIZE)
+MAX_CACHED_NOTES = 256      # Notes repeat ("Lunch", "Coffee"), so each one's fit is kept instead of measured again #
+
+_measurers = {}             # Font size -> a measurer for note text (bold, like the note) at that size #
+_note_fits = {}             # (note, width, height) -> (font size, lines) #
+
+def measurer(size):
+    if size not in _measurers:
+        _measurers[size] = CoreLabel(font_size=size, bold=True)
+    return _measurers[size]
+
+def line_height(size):
+    return measurer(size).get_extents("")[1]
+
+def wrapped(text, width, size):
+    # The lines `text` wraps into at `width` and `size`, breaking between words the way a label does #
+    measure = measurer(size).get_extents
+    lines, line = [], ""
+    for word in text.split():
+        longer = f"{line} {word}" if line else word
+        if line and measure(longer)[0] > width:
+            lines.append(line)
+            line = word
+        else:
+            line = longer
+    return lines + [line] if line else lines
+
+def note_fit(text, width, height):
+    # (font size, lines) for the biggest a note can be and still fit in `width` x `height`, on one line or two #
+    # A note too long to fit even at the smallest size is drawn at that size and cut off after its second line #
+    key = (text, width, height)
+    if key not in _note_fits:
+        if len(_note_fits) >= MAX_CACHED_NOTES:
+            del _note_fits[next(iter(_note_fits))]      # Oldest first #
+        _note_fits[key] = (NAME_FONT_SIZE, NOTE_LINES)
+        for size in NOTE_SIZES:
+            lines = wrapped(text, width, size)
+            fits_across = all(measurer(size).get_extents(line)[0] <= width for line in lines)
+            if fits_across and len(lines) <= NOTE_LINES and len(lines) * line_height(size) <= height:
+                _note_fits[key] = (size, len(lines))
+                break
+    return _note_fits[key]
 
 ## WHAT A ROW SHOWS FOR ONE TRANSACTION ##
 
@@ -96,20 +152,24 @@ class EntryRow(ButtonBehavior, FloatLayout):
 
         self.amount_label = self._make_label(AMOUNT_FONT_SIZE, bold=True)
 
-        ## NOTE (UNDER THE AMOUNT; WRAPS ONCE HALFWAY ACROSS THE ROW) ##
+        ## PAYMENT METHOD (UNDER THE AMOUNT, A BIT SMALLER; A LONG NAME ENDS IN "...") ##
+
+        self.payment_method_label = self._make_label(PAYMENT_METHOD_FONT_SIZE, shorten=True)
+
+        ## NOTE (TOP-RIGHT, BOLD, SHORT OF THE DATE; SHRINKS TO FIT ON ONE LINE OR TWO) ##
         # Kivy's max_lines doesn't stop a wrapping label, so the note is cut off at two lines' height instead #
 
-        self.note_label = self._make_label(NOTE_FONT_SIZE, valign="top")
+        self.note_label = self._make_label(NOTE_FONT_SIZE, halign="right", valign="top", bold=True)
         self.note_line_height = CoreLabel(font_size=NOTE_FONT_SIZE).get_extents("")[1]
+        self.note_fit = None                                        # The (note, width, height) it was last sized for #
+        self.note_line_used = self.note_line_height                 # Height of one of its lines at the size it's drawn #
+        self.note_label.bind(texture=self.update_rect)     # A small note's size stays two lines tall, so a change from one line to two only shows here #
 
-        ## RETAILER AND BRAND (RIGHT HALF, ON THE SAME LINES AS THE NOTE; A LONG NAME ENDS IN "...") ##
+        ## RETAILER AND BRAND (RIGHT HALF, RIGHT UNDER THE NOTE'S LAST LINE; A LONG NAME ENDS IN "...") ##
 
-        self.retailer_label = self._make_label(NOTE_FONT_SIZE, halign="right", shorten=True)
-        self.brand_label = self._make_label(NOTE_FONT_SIZE, halign="right", shorten=True)
-
-        ## PAYMENT METHOD (TOP-RIGHT, JUST ABOVE THE RETAILER) ##
-
-        self.payment_method_label = self._make_label(NOTE_FONT_SIZE, halign="right", shorten=True)
+        self.retailer_label = self._make_label(NAME_FONT_SIZE, halign="right", shorten=True)
+        self.brand_label = self._make_label(NAME_FONT_SIZE, halign="right", shorten=True)
+        self.name_line_height = CoreLabel(font_size=NAME_FONT_SIZE).get_extents("")[1]
 
         ## DATE (CENTERED, AGAINST THE ROW'S TOP EDGE) ##
 
@@ -122,9 +182,9 @@ class EntryRow(ButtonBehavior, FloatLayout):
         self.bind(
             timestamp_text=self.timestamp_label.setter("text"),
             category_text=lambda inst, value: setattr(self.category_label, "text", value.upper()),     # Shown in capitals #
-            note_text=self.note_label.setter("text"),
-            retailer_text=self.retailer_label.setter("text"),
-            brand_text=self.brand_label.setter("text"),
+            note_text=self.fit_note,
+            retailer_text=self.show_names,
+            brand_text=self.show_names,
             payment_method_text=self.payment_method_label.setter("text"),
             amount_text=self.amount_label.setter("text"),
             category_color=self.update_color,
@@ -158,22 +218,60 @@ class EntryRow(ButtonBehavior, FloatLayout):
         self.bg_rect.size = (self.width, self.height)
         self.border_line.rounded_rectangle = (self.x, self.y, self.width, self.height, BORDER_RADIUS)
 
-        # The amount and note wrap at the same width; the note's second line is as long as its first #
-        text_width = max(0, self.width * NOTE_WIDTH - TEXT_INSET)
-        self.amount_label.text_size = (text_width, None)
-        self.note_label.text_size = (text_width, NOTE_LINES * self.note_line_height)
+        # The amount and payment method share the left side #
+        left_width = max(0, self.width * LEFT_WIDTH - TEXT_INSET)
+        self.amount_label.text_size = self.payment_method_label.text_size = (left_width, None)
 
-        # The payment method, retailer and brand fill the rest of the row, with the same room on both sides #
-        side_width = max(0, self.width * (1 - NOTE_WIDTH) - 2 * TEXT_INSET)
-        self.payment_method_label.text_size = self.retailer_label.text_size = self.brand_label.text_size = (side_width, None)
+        # The note, retailer and brand fill the rest of the row, with the same room on both sides #
+        side_width = max(0, self.width * (1 - LEFT_WIDTH) - 2 * TEXT_INSET)
+
+        note_width = self.note_width()
+        self.fit_note()
 
         self.amount_label.pos = (self.x + TEXT_INSET, self.top - BORDER_WIDTH - self.amount_label.height)
-        self.note_label.pos = (self.x + TEXT_INSET, self.amount_label.y - self.note_label.height)
+        self.payment_method_label.pos = (self.x + TEXT_INSET, self.amount_label.y - self.payment_method_label.height)
         self.timestamp_label.pos = (self.center_x - self.timestamp_label.width / 2, self.top - BORDER_WIDTH - self.timestamp_label.height)
-        self.payment_method_label.pos = (self.right - TEXT_INSET - self.payment_method_label.width, self.note_label.top)
-        self.retailer_label.pos = (self.right - TEXT_INSET - self.retailer_label.width, self.note_label.top - self.retailer_label.height)
-        self.brand_label.pos = (self.right - TEXT_INSET - self.brand_label.width, self.note_label.top - self.note_line_height - self.brand_label.height)
+        self.note_label.pos = (self.right - TEXT_INSET - self.note_label.width, self.top - BORDER_WIDTH - self.note_label.height)
+
+        # The retailer and brand hug the note (and the brand hugs the note itself when there's no retailer) #
+        # With no note they move up beside the date, so there they end short of it too #
+        names_top = self.top - BORDER_WIDTH - lines_shown(self.note_label) * self.note_line_used
+        brand_top = names_top - (self.name_line_height if self.retailer_label.text else 0)
+        date_bottom = self.timestamp_label.y
+        self.retailer_label.text_size = (note_width if names_top > date_bottom else side_width, None)
+        self.brand_label.text_size = (note_width if brand_top > date_bottom else side_width, None)
+        self.retailer_label.pos = (self.right - TEXT_INSET - self.retailer_label.width, names_top - self.retailer_label.height)
+        self.brand_label.pos = (self.right - TEXT_INSET - self.brand_label.width, brand_top - self.brand_label.height)
         self.not_in_budget_label.pos = (self.center_x - self.not_in_budget_label.width / 2, self.y + BORDER_WIDTH)
+
+    def note_width(self):
+        # The note shares the top of the row with the date, so it ends that far short of it; its second line is as long as its first #
+        side_width = max(0, self.width * (1 - LEFT_WIDTH) - 2 * TEXT_INSET)
+        date_right = self.center_x + self.timestamp_label.width / 2
+        return max(0, min(side_width, self.right - TEXT_INSET - date_right - TEXT_INSET))
+
+    def show_names(self, *args):
+        # The retailer and brand take room from under the note, so it's sized again to fit what's left #
+        self.retailer_label.text = self.retailer_text
+        self.brand_label.text = self.brand_text
+        self.fit_note()
+
+    def fit_note(self, *args):
+        # The note is drawn as big as it can be, from NOTE_FONT_SIZE down to NAME_FONT_SIZE, on one line or two, #
+        # in the room above the retailer and brand #
+        # Scrolling moves the row every frame, so it's only sized again when the note or the room for it changes #
+        width = self.note_width()
+        names = bool(self.retailer_text) + bool(self.brand_text)
+        height = self.height - 2 * BORDER_WIDTH - names * self.name_line_height
+        if self.note_fit == (self.note_text, width, height):
+            return
+        self.note_fit = (self.note_text, width, height)
+
+        font_size, lines = note_fit(self.note_text, width, height)
+        self.note_line_used = line_height(font_size)
+        self.note_label.font_size = font_size
+        self.note_label.text_size = (width, max(1, lines) * self.note_line_used)
+        self.note_label.text = self.note_text
 
     def update_color(self, instance, value):
         self.bg_color_instruction.rgba = value

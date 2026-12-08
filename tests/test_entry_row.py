@@ -116,29 +116,108 @@ def test_amount_sits_top_left_a_bit_under_half_the_rows_height(entry_row):
     assert label.bold
 
 
-def test_note_sits_under_the_amount_in_lines_a_bit_under_a_quarter_of_the_row(entry_row):
+def test_short_note_sits_top_right_at_its_own_size_on_one_line(entry_row):
+    from ui.transactions.entry_row import BORDER_WIDTH, NOTE_FONT_SIZE, TEXT_INSET
+    from ui.transactions.entry_row import lines_shown
+
     laid_out(entry_row, note="Lunch")
-    amount, note = entry_row.amount_label, entry_row.note_label
+    note = entry_row.note_label
 
-    assert note.x == amount.x
-    assert note.top == pytest.approx(amount.y)
-    assert 0.20 * entry_row.height < note.height / 2 < 0.25 * entry_row.height      # Room for two lines #
+    assert note.font_size == NOTE_FONT_SIZE
+    assert note.bold
+    assert lines_shown(note) == 1
+    assert note.right == pytest.approx(entry_row.right - TEXT_INSET)
+    assert note.top == pytest.approx(entry_row.top - BORDER_WIDTH)
+    assert note.halign == "right"
+    assert note.x > entry_row.timestamp_label.right
 
 
-def test_long_note_wraps_halfway_across_the_row_onto_a_second_line_at_most(entry_row):
-    from ui.transactions.entry_row import NOTE_WIDTH, TEXT_INSET
+def test_note_too_long_to_fit_is_drawn_as_small_as_the_retailer_and_cut_after_two_lines(entry_row):
+    from ui.transactions.entry_row import BORDER_WIDTH, NAME_FONT_SIZE, lines_shown
 
-    from kivy.core.text import Label as CoreLabel
-
+    entry_row.retailer_text = "from Target"
     laid_out(entry_row, note="Lunch with the whole team after the quarterly planning meeting downtown, then coffee and dessert")
     note = entry_row.note_label
-    one_line = CoreLabel(font_size=note.font_size).get_extents("")[1]
 
-    assert note.x == pytest.approx(entry_row.x + TEXT_INSET)
-    assert note.right == pytest.approx(entry_row.x + entry_row.width * NOTE_WIDTH)
-    assert len(note._label._cached_lines) == 2
-    assert note.height == pytest.approx(2 * one_line)
-    assert note.y >= entry_row.y      # Both lines fit inside the row #
+    assert note.font_size == NAME_FONT_SIZE == entry_row.retailer_label.font_size
+    assert lines_shown(note) == 2      # Anything past the second line is left off #
+    assert note.height == pytest.approx(2 * entry_row.name_line_height)
+    assert note.top == pytest.approx(entry_row.top - BORDER_WIDTH)
+    assert note.x > entry_row.timestamp_label.right
+
+
+def test_note_goes_back_to_its_own_size_when_it_fits_again(entry_row):
+    from ui.transactions.entry_row import NOTE_FONT_SIZE
+
+    laid_out(entry_row, note="Lunch with the whole team after the quarterly planning meeting downtown, then coffee and dessert")
+    laid_out(entry_row, note="Lunch")      # The list reuses rows, so one row shows many notes #
+
+    assert entry_row.note_label.font_size == NOTE_FONT_SIZE
+
+
+## SIZING THE NOTE TO FIT ##
+
+def test_note_shrinks_step_by_step_as_it_gets_longer(kivy_window):
+    from ui.transactions.entry_row import NAME_FONT_SIZE, NOTE_FONT_SIZE, note_fit
+
+    notes = ["Lunch", "Lunch out", "Lunch with Sam", "Lunch with coworkers", "Lunch with coworkers downtown", "Lunch with the whole team after the quarterly planning meeting"]
+    sizes = [note_fit(note, 111, 36)[0] for note in notes]
+
+    assert sizes == sorted(sizes, reverse=True)      # A longer note is never bigger #
+    assert sizes[0] == NOTE_FONT_SIZE and sizes[-1] == NAME_FONT_SIZE
+    assert any(NAME_FONT_SIZE < size < NOTE_FONT_SIZE for size in sizes)      # Some land in between #
+
+
+def test_note_sizes_go_down_in_whole_steps(kivy_window):
+    from ui.transactions.entry_row import NAME_FONT_SIZE, NOTE_FONT_SIZE, NOTE_FONT_STEP, NOTE_SIZES
+
+    assert NOTE_SIZES[0] == NOTE_FONT_SIZE and NOTE_SIZES[-1] == NAME_FONT_SIZE
+    assert all(a - b <= NOTE_FONT_STEP + 1e-9 for a, b in zip(NOTE_SIZES, NOTE_SIZES[1:]))
+
+
+def test_fitted_note_fits_its_room(kivy_window):
+    from ui.transactions.entry_row import NOTE_LINES, line_height, measurer, note_fit, wrapped
+
+    for note in ["Lunch with coworkers", "Birthday dinner downtown", "Snacks for the week"]:
+        size, lines = note_fit(note, 111, 36)
+        drawn = wrapped(note, 111, size)
+        assert len(drawn) == lines <= NOTE_LINES
+        assert all(measurer(size).get_extents(line)[0] <= 111 for line in drawn)
+        assert lines * line_height(size) <= 36
+
+
+def test_one_word_too_wide_for_the_line_shrinks_instead_of_breaking(kivy_window):
+    from ui.transactions.entry_row import NOTE_FONT_SIZE, measurer, note_fit
+
+    word = "Subscriptions"
+    width = measurer(NOTE_FONT_SIZE).get_extents(word)[0] - 10
+
+    size, lines = note_fit(word, width, 36)
+
+    assert lines == 1 and size < NOTE_FONT_SIZE
+    assert measurer(size).get_extents(word)[0] <= width
+
+
+def test_note_gets_bigger_without_a_retailer_and_brand_under_it(entry_row):
+    note = "Lunch with coworkers"
+    entry_row.retailer_text, entry_row.brand_text = "from Target", "by Nike"
+    with_names = laid_out(entry_row, note=note).note_label.font_size
+
+    entry_row.retailer_text, entry_row.brand_text = "", ""
+    without = laid_out(entry_row, note=note).note_label.font_size
+
+    assert without > with_names
+
+
+def test_in_between_note_and_names_fit_in_the_row(entry_row):
+    from ui.transactions.entry_row import BORDER_WIDTH, NAME_FONT_SIZE, NOTE_FONT_SIZE
+
+    entry_row.retailer_text, entry_row.brand_text = "from Target", "by Nike"
+    laid_out(entry_row, note="Lunch with Sam")
+
+    assert NAME_FONT_SIZE <= entry_row.note_label.font_size <= NOTE_FONT_SIZE
+    assert entry_row.brand_label.y >= entry_row.y + BORDER_WIDTH
+    assert entry_row.note_label.x > entry_row.timestamp_label.right
 
 
 def test_date_is_centered_against_the_rows_top_edge(entry_row):
@@ -173,32 +252,74 @@ def test_not_in_budget_mark_sits_bottom_center_at_the_dates_size(entry_row):
     entry_row.in_budget = True
 
 
-def test_payment_method_sits_top_right_just_above_the_retailer(entry_row):
-    from ui.transactions.entry_row import TEXT_INSET
+def test_payment_method_sits_under_the_amount_a_bit_smaller(entry_row):
+    from ui.transactions.entry_row import LEFT_WIDTH
 
-    entry_row.payment_method_text, entry_row.retailer_text = "Visa", "from Target"
+    entry_row.payment_method_text = "Visa"
     laid_out(entry_row)
-    payment, retailer = entry_row.payment_method_label, entry_row.retailer_label
+    payment, amount = entry_row.payment_method_label, entry_row.amount_label
 
     assert payment.text == "Visa"
-    assert payment.right == pytest.approx(entry_row.right - TEXT_INSET)
-    assert payment.y == pytest.approx(retailer.top)
-    assert payment.top <= entry_row.top
-    assert payment.shorten and payment.halign == "right"
+    assert 0.75 * amount.font_size < payment.font_size < amount.font_size
+    assert not payment.bold
+    assert payment.x == pytest.approx(amount.x)
+    assert payment.top == pytest.approx(amount.y)
+    assert payment.y >= entry_row.y
+    assert payment.right == pytest.approx(entry_row.x + entry_row.width * LEFT_WIDTH)
+    assert payment.shorten and payment.halign == "left"
 
 
-def test_retailer_and_brand_sit_on_the_right_on_the_notes_two_lines(entry_row):
-    from ui.transactions.entry_row import NOTE_WIDTH, TEXT_INSET
+def test_retailer_and_brand_sit_on_the_right_smaller_than_a_one_line_note(entry_row):
+    from ui.transactions.entry_row import LEFT_WIDTH, TEXT_INSET
 
     entry_row.retailer_text, entry_row.brand_text = "from Target", "by Nike"
-    laid_out(entry_row, note="Lunch with the whole team after the quarterly planning meeting downtown")
+    laid_out(entry_row, note="Lunch")
     note, retailer, brand = entry_row.note_label, entry_row.retailer_label, entry_row.brand_label
 
     assert retailer.right == brand.right == pytest.approx(entry_row.right - TEXT_INSET)
-    assert retailer.x >= entry_row.x + entry_row.width * NOTE_WIDTH      # Clear of the note #
-    assert retailer.top == pytest.approx(note.top)
-    assert brand.y == pytest.approx(note.y)
+    assert retailer.x >= entry_row.x + entry_row.width * LEFT_WIDTH      # Clear of the payment method #
+    assert retailer.font_size == brand.font_size < note.font_size
     assert retailer.halign == brand.halign == "right"
+
+
+@pytest.mark.parametrize("note", ["Lunch", "Lunch with the whole team after the quarterly planning meeting downtown, then coffee and dessert"])
+def test_retailer_and_brand_hug_the_notes_last_line_and_fit_in_the_row(entry_row, note):
+    from ui.transactions.entry_row import BORDER_WIDTH, lines_shown
+
+    entry_row.retailer_text, entry_row.brand_text = "from Target", "by Nike"
+    laid_out(entry_row, note=note)
+    note_label, retailer, brand = entry_row.note_label, entry_row.retailer_label, entry_row.brand_label
+
+    assert retailer.top == pytest.approx(note_label.top - lines_shown(note_label) * entry_row.note_line_used)
+    assert brand.top == pytest.approx(retailer.y)
+    assert brand.y >= entry_row.y + BORDER_WIDTH
+
+
+def test_without_a_note_the_retailer_moves_up_and_stops_short_of_the_date(entry_row):
+    from ui.transactions.entry_row import BORDER_WIDTH
+
+    entry_row.retailer_text, entry_row.brand_text = "from The Extremely Long Named Department Store Outlet", "by Nike"
+    laid_out(entry_row, note="")
+    retailer = entry_row.retailer_label
+
+    assert retailer.top == pytest.approx(entry_row.top - BORDER_WIDTH)
+    assert retailer.x > entry_row.timestamp_label.right
+    assert entry_row.brand_label.top == pytest.approx(retailer.y)
+
+
+def test_note_changing_from_one_line_to_two_moves_the_retailer(entry_row):
+    entry_row.retailer_text = "from Target"
+    laid_out(entry_row, note="Lunch")
+    laid_out(entry_row, note="Lunch with the whole team after the quarterly planning meeting downtown, then coffee and dessert")
+
+    assert entry_row.retailer_label.top == pytest.approx(entry_row.note_label.top - 2 * entry_row.name_line_height)
+
+
+def test_without_a_retailer_the_brand_hugs_the_note(entry_row):
+    entry_row.retailer_text, entry_row.brand_text = "", "by Nike"
+    laid_out(entry_row, note="Lunch")
+
+    assert entry_row.brand_label.top == pytest.approx(entry_row.note_label.top - entry_row.note_line_height)
 
 
 def test_long_retailer_name_is_cut_short_on_one_line(entry_row):
@@ -206,7 +327,7 @@ def test_long_retailer_name_is_cut_short_on_one_line(entry_row):
     laid_out(entry_row)
 
     assert entry_row.retailer_label.shorten
-    assert entry_row.retailer_label.height == pytest.approx(entry_row.note_line_height)
+    assert entry_row.retailer_label.height == pytest.approx(entry_row.name_line_height)
 
 
 ## TAP TO EDIT ##
