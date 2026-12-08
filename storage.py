@@ -65,7 +65,7 @@ class SavedData:
         self.budget_file = os.path.join(data_dir, "budget.json")
         self.colors_file = os.path.join(data_dir, "colors.json")
 
-        # Retailers and brands the user has added for the Advanced section (retailers.json, brands.json) #
+        # Retailers, brands and payment methods the user has added for the Advanced section (retailers.json, brands.json, payment_methods.json) #
         self.names_files = {kind: os.path.join(data_dir, f"{kind}s.json") for kind in name_kinds}
 
         self.saved_amounts = decode_transactions(read_json(self.transactions_file))

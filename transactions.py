@@ -1,5 +1,5 @@
 ## TRANSACTION LISTS (EACH CHANGE RETURNS A NEW LIST AND LEAVES THE OLD ONE AS IT WAS) ##
-# A transaction is {"amount", "timestamp", "category", "note", "retailer", "brand", "in_budget"}; older ones may lack the last three #
+# A transaction is {"amount", "timestamp", "category", "note", "retailer", "brand", "payment_method", "in_budget"}; older ones may lack the last four #
 # Transactions are told apart by their place in the saved list #
 
 def in_budget(entry):
@@ -18,7 +18,7 @@ def delete_transaction(transactions, index):
     return [entry for i, entry in enumerate(transactions) if i != index]
 
 def rename_in_transactions(transactions, key, old, new):
-    # A retailer or brand (`key`) renamed in every transaction that used it #
+    # A retailer, brand or payment method (`key`) renamed in every transaction that used it #
     return [{**entry, key: new} if entry.get(key) == old else entry for entry in transactions]
 
 def replace_category(transactions, old_name, category):

@@ -63,8 +63,10 @@ class EditTransactionPopup(ExpandingPopup):
 
         category_btn.bind(on_release=lambda inst: self.open_category_window_for_edit(index, category_btn))
 
-        # Opens already showing if the transaction has a retailer or brand #
-        self.advanced = AdvancedSection(app, retailer=entry.get("retailer"), brand=entry.get("brand"))
+        # Opens already showing if the transaction has a retailer, brand or payment method #
+        self.advanced = AdvancedSection(
+            app, retailer=entry.get("retailer"), brand=entry.get("brand"), payment_method=entry.get("payment_method")
+        )
 
         save_btn = Button(
             text="Save",
@@ -137,8 +139,7 @@ class EditTransactionPopup(ExpandingPopup):
             "amount": new_amount,
             "category": getattr(self.app, "selected_category", entry["category"]),
             "note": new_note if new_note else None,
-            "retailer": self.advanced.choices["retailer"],
-            "brand": self.advanced.choices["brand"],
+            **self.advanced.choices,       # Retailer, brand and payment method #
             "in_budget": self.in_budget_row.active,
             "timestamp": timestamp
         }

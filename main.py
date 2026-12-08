@@ -253,7 +253,7 @@ class BudgetApp(SavedData, App):
             on_release=self.open_transaction_window
         )
 
-        ## IDENTIFIERS BUTTON (CATEGORIES, RETAILERS AND BRANDS) ##
+        ## IDENTIFIERS BUTTON (CATEGORIES, RETAILERS, BRANDS AND PAYMENT METHODS) ##
 
         btn_identifiers = RoundedButton(
             text="Identifiers",

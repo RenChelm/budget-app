@@ -103,7 +103,7 @@ def test_add_popup_starts_with_advanced_closed(tmp_path, kivy_window):
 
     assert popup.advanced.expanded is False
     assert popup.advanced.reveal.height == 0
-    assert popup.advanced.choices == {"retailer": None, "brand": None}
+    assert popup.advanced.choices == {"retailer": None, "brand": None, "payment_method": None}
 
 
 def test_retailer_and_brand_start_unpicked_with_no_default(tmp_path, kivy_window):
@@ -229,7 +229,7 @@ def test_picker_choice_lands_on_the_right_field(tmp_path, kivy_window, opened_pi
     section.open_picker("brand")
     opened_pickers[-1].on_select("Lay's")
 
-    assert section.choices == {"retailer": None, "brand": "Lay's"}
+    assert section.choices == {"retailer": None, "brand": "Lay's", "payment_method": None}
 
 
 def test_renaming_the_picked_name_keeps_it_picked(tmp_path, kivy_window, opened_pickers):
@@ -319,14 +319,48 @@ def test_edit_opens_advanced_only_when_the_transaction_has_a_retailer_or_brand(t
     assert popup.advanced.reveal.height == (popup.advanced.open_height if expanded else 0)
 
 
-def test_edit_shows_the_transactions_retailer_and_brand(tmp_path, kivy_window):
+def test_edit_shows_the_transactions_retailer_brand_and_payment_method(tmp_path, kivy_window):
     app = FakeApp(tmp_path)
-    app.saved_amounts = [make_entry(retailer="Walmart", brand="Lay's")]
+    app.saved_amounts = [{**make_entry(retailer="Walmart", brand="Lay's"), "payment_method": "Visa"}]
 
     popup = EditTransactionPopup(app, 0)
 
-    assert popup.advanced.choices == {"retailer": "Walmart", "brand": "Lay's"}
+    assert popup.advanced.choices == {"retailer": "Walmart", "brand": "Lay's", "payment_method": "Visa"}
     assert popup.advanced.choice_btns["retailer"].text == "Retailer/Platform: Walmart"
+    assert popup.advanced.choice_btns["payment_method"].text == "Payment Method: Visa"
+
+
+def test_edit_opens_advanced_for_a_payment_method_alone(tmp_path, kivy_window):
+    app = FakeApp(tmp_path)
+    app.saved_amounts = [{**make_entry(), "payment_method": "Cash"}]
+
+    popup = EditTransactionPopup(app, 0)
+
+    assert popup.advanced.expanded is True
+
+
+def test_payment_method_is_saved_with_the_transaction(tmp_path, kivy_window):
+    app = FakeApp(tmp_path)
+    popup = AddTransactionPopup(app)
+    popup.amount_input_box.text = "5"
+    popup.advanced.set_choice("payment_method", "Visa")
+
+    popup.save_text()
+
+    assert app.saved_amounts[0]["payment_method"] == "Visa"
+    with open(app.transactions_file) as f:
+        assert json.load(f)[0]["payment_method"] == "Visa"
+
+
+def test_edit_changes_the_payment_method(tmp_path, kivy_window):
+    app = FakeApp(tmp_path)
+    app.saved_amounts = [{**make_entry(), "payment_method": "Visa"}]
+    popup = EditTransactionPopup(app, 0)
+    popup.advanced.set_choice("payment_method", "Cash")
+
+    popup.save_edit(0, "5", "")
+
+    assert app.saved_amounts[0]["payment_method"] == "Cash"
 
 
 def test_edit_opened_with_advanced_sits_where_add_would_after_opening_it(tmp_path, kivy_window):

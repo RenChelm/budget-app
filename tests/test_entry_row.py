@@ -161,16 +161,30 @@ def test_text_follows_the_row_as_it_scrolls(entry_row):
     assert after == pytest.approx(before)
 
 
-def test_not_in_budget_mark_sits_top_right_like_the_date(entry_row):
-    from ui.transactions.entry_row import TEXT_INSET
+def test_not_in_budget_mark_sits_bottom_center_at_the_dates_size(entry_row):
+    from ui.transactions.entry_row import BORDER_WIDTH
 
     entry_row.in_budget = False
     label = laid_out(entry_row).not_in_budget_label
 
-    assert label.right == pytest.approx(entry_row.right - TEXT_INSET)
-    assert label.top == pytest.approx(entry_row.timestamp_label.top)
+    assert label.center_x == pytest.approx(entry_row.center_x)
+    assert label.y == pytest.approx(entry_row.y + BORDER_WIDTH)
     assert label.font_size == entry_row.timestamp_label.font_size
     entry_row.in_budget = True
+
+
+def test_payment_method_sits_top_right_just_above_the_retailer(entry_row):
+    from ui.transactions.entry_row import TEXT_INSET
+
+    entry_row.payment_method_text, entry_row.retailer_text = "Visa", "from Target"
+    laid_out(entry_row)
+    payment, retailer = entry_row.payment_method_label, entry_row.retailer_label
+
+    assert payment.text == "Visa"
+    assert payment.right == pytest.approx(entry_row.right - TEXT_INSET)
+    assert payment.y == pytest.approx(retailer.top)
+    assert payment.top <= entry_row.top
+    assert payment.shorten and payment.halign == "right"
 
 
 def test_retailer_and_brand_sit_on_the_right_on_the_notes_two_lines(entry_row):
@@ -258,6 +272,7 @@ def test_row_data_formats_a_categorized_transaction():
         "note_text": "lunch",
         "retailer_text": "",
         "brand_text": "",
+        "payment_method_text": "",
         "index": 7,
         "category_color": [1, 0.6, 0.2, 1],
         "in_budget": True,
@@ -270,6 +285,13 @@ def test_row_data_names_the_retailer_and_brand():
     row = row_data(0, entry)
 
     assert (row["retailer_text"], row["brand_text"]) == ("from Target", "by Nike")
+    assert row["payment_method_text"] == ""
+
+
+def test_row_data_shows_the_payment_method_by_name():
+    entry = {"amount": 4.5, "timestamp": datetime(2026, 10, 3, 18, 5), "category": None, "note": None, "payment_method": "Visa"}
+
+    assert row_data(0, entry)["payment_method_text"] == "Visa"
 
 
 def test_row_data_for_an_uncategorized_transaction_without_a_note():

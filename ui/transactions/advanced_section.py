@@ -56,13 +56,13 @@ class Reveal(StencilView):
         # Only the part that's showing takes touches, so the hidden rows can't be tapped #
         return self.collide_point(*touch.pos) and super().on_touch_down(touch)
 
-## ADVANCED SECTION (OPTIONAL RETAILER AND BRAND) ##
+## ADVANCED SECTION (OPTIONAL RETAILER, BRAND AND PAYMENT METHOD) ##
 
 class AdvancedSection(BoxLayout):
-    def __init__(self, app, retailer=None, brand=None, **kwargs):
+    def __init__(self, app, retailer=None, brand=None, payment_method=None, **kwargs):
         super().__init__(orientation="vertical", size_hint_y=None, padding=[0, 0, 0, SAVE_GAP], **kwargs)
         self.app = app
-        self.choices = {"retailer": retailer, "brand": brand}
+        self.choices = {"retailer": retailer, "brand": brand, "payment_method": payment_method}
         self.expanded = False
 
         self.toggle_btn = AdvancedToggle(size_hint_y=None, height=ROW_HEIGHT)
@@ -86,8 +86,8 @@ class AdvancedSection(BoxLayout):
         self.add_widget(self.reveal)
         self.bind(minimum_height=self.setter("height"))
 
-        # A transaction that already has a retailer or brand opens with them showing #
-        if retailer or brand:
+        # A transaction that already has a retailer, brand or payment method opens with them showing #
+        if any(self.choices.values()):
             self.set_expanded(True, animate=False)
 
     def set_expanded(self, expanded, animate=True):

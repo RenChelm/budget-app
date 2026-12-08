@@ -6,7 +6,7 @@ from ui.common.expanding_popup import ExpandingPopup
 from ui.identifiers.name_select_popup import NAME_KIND_PLURALS, NameSelectPopup
 from ui.buttons.rounded_button import RoundedButton
 
-## PICKS WHICH OF THE USER'S OWN LISTS TO OPEN: CATEGORIES, RETAILERS OR BRANDS ##
+## PICKS WHICH OF THE USER'S OWN LISTS TO OPEN: CATEGORIES, RETAILERS, BRANDS OR PAYMENT METHODS ##
 
 class IdentifiersPopup(ExpandingPopup):
     def __init__(self, app, **kwargs):
@@ -20,6 +20,7 @@ class IdentifiersPopup(ExpandingPopup):
             ("categories", "Categories", lambda: CategorySelectPopup(self.app).open()),
             ("retailers", NAME_KIND_PLURALS["retailer"], lambda: NameSelectPopup(self.app, "retailer").open()),
             ("brands", NAME_KIND_PLURALS["brand"], lambda: NameSelectPopup(self.app, "brand").open()),
+            ("payment_methods", NAME_KIND_PLURALS["payment_method"], lambda: NameSelectPopup(self.app, "payment_method").open()),
         ):
             btn = RoundedButton(
                 text=text,

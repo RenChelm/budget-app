@@ -38,7 +38,7 @@ def _grid_height(count):
     rows = (count + SWATCH_COLUMNS - 1) // SWATCH_COLUMNS
     return SWATCH_HEIGHT * rows + SWATCH_SPACING * max(rows - 1, 0)
 
-## NAME AND COLOR FOR A CATEGORY, OR A RETAILER/PLATFORM OR BRAND/CREATOR (`label`) ##
+## NAME AND COLOR FOR A CATEGORY, OR A RETAILER/PLATFORM, BRAND/CREATOR OR PAYMENT METHOD (`label`) ##
 
 class CategoryEditPopup(ExpandingPopup):
     def __init__(self, app, on_save, existing_category=None, initial_name="", label="Category", color_optional=False, **kwargs):
@@ -49,7 +49,7 @@ class CategoryEditPopup(ExpandingPopup):
 
         # A color picked from the wheel isn't in the palette, so it's kept as is rather than swapped for a default #
         existing_color = existing_category["color"] if existing_category else None
-        # Retailers and brands don't need a color, so nothing starts picked for them #
+        # Retailers, brands and payment methods don't need a color, so nothing starts picked for them #
         if existing_color:
             self.selected_color = self._known_color(existing_color) or tuple(existing_color)
         else:

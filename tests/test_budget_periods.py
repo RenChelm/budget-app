@@ -341,6 +341,20 @@ def test_history_periods_break_each_periods_spending_down_by_retailer_and_brand(
     assert periods[0]["brands"] == [{"name": "Kirkland", "amount": 5.0}]
 
 
+def test_history_periods_break_each_periods_spending_down_by_payment_method():
+    transactions = [
+        {**make_entry(8.0, datetime(2026, 10, 16)), "payment_method": "Visa"},
+        {**make_entry(3.0, datetime(2026, 10, 18)), "payment_method": "Cash"},
+        {**make_entry(4.0, datetime(2026, 10, 19)), "payment_method": "Visa"},
+        make_entry(20.0, datetime(2026, 10, 21)),     # Saved before payment methods, so it has none #
+        {**make_entry(9.0, datetime(2026, 10, 22)), "payment_method": "Cash", "in_budget": False},
+    ]
+
+    period = history_periods(transactions, make_settings(start_day=15), datetime(2026, 11, 3))[-1]
+
+    assert period["payment_methods"] == [{"name": "Visa", "amount": 12.0}, {"name": "Cash", "amount": 3.0}]
+
+
 def test_history_periods_without_transactions_is_just_the_current_period():
     periods = history_periods([], make_settings(), datetime(2026, 10, 22))
 

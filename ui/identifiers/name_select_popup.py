@@ -11,8 +11,8 @@ from ui.common.color_utils import contrast_color
 from ui.inputs.text_box import TextBox
 
 # Optional transaction details picked from a saved list; there are no defaults, the user adds every one #
-NAME_KINDS = {"retailer": "Retailer/Platform", "brand": "Brand/Creator"}
-NAME_KIND_PLURALS = {"retailer": "Retailers/Platforms", "brand": "Brands/Creators"}
+NAME_KINDS = {"retailer": "Retailer/Platform", "brand": "Brand/Creator", "payment_method": "Payment Method"}
+NAME_KIND_PLURALS = {"retailer": "Retailers/Platforms", "brand": "Brands/Creators", "payment_method": "Payment Methods"}
 
 ## SAVED NAME LISTS (KEPT A-Z, MATCHED IGNORING CASE) ##
 # Each entry is {"name": ..., "color": [r, g, b, a] or None}; picking a color is optional #
@@ -51,7 +51,7 @@ def edit_entry(entries, old, new, color):
         new = existing["name"]
     return _sorted(others + [{"name": new, "color": color}]), new
 
-## PICK, ADD, RENAME OR REMOVE A RETAILER OR BRAND ##
+## PICK, ADD, RENAME OR REMOVE A RETAILER, BRAND OR PAYMENT METHOD ##
 
 class NameSelectPopup(Popup):
     def __init__(self, app, kind, on_select=None, on_rename=None, **kwargs):

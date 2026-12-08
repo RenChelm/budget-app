@@ -34,7 +34,7 @@ NOT_IN_BUDGET_TEXT = "Not in budget"
 
 def row_data(index, entry):
     # `index` is the transaction's place in the saved list, for opening it to edit #
-    # A transaction left out of the budget is marked in its row's top-right corner, and its row is dimmed #
+    # A transaction left out of the budget is marked at the bottom of its row, and its row is dimmed #
     category, retailer, brand = entry.get("category"), entry.get("retailer"), entry.get("brand")
     return {
         "timestamp_text": entry["timestamp"].strftime("%b %d, %I:%M %p"),
@@ -43,6 +43,7 @@ def row_data(index, entry):
         "note_text": entry.get("note") or "",
         "retailer_text": f"from {retailer}" if retailer else "",
         "brand_text": f"by {brand}" if brand else "",
+        "payment_method_text": entry.get("payment_method") or "",
         "index": index,
         "category_color": category["color"] if category else UNCATEGORIZED_ROW_COLOR,
         "in_budget": in_budget(entry)
@@ -57,6 +58,7 @@ class EntryRow(ButtonBehavior, FloatLayout):
     note_text = StringProperty("")
     retailer_text = StringProperty("")
     brand_text = StringProperty("")
+    payment_method_text = StringProperty("")
     index = NumericProperty(0)
     category_color = ListProperty(UNCATEGORIZED_ROW_COLOR)
     in_budget = BooleanProperty(True)
@@ -105,11 +107,15 @@ class EntryRow(ButtonBehavior, FloatLayout):
         self.retailer_label = self._make_label(NOTE_FONT_SIZE, halign="right", shorten=True)
         self.brand_label = self._make_label(NOTE_FONT_SIZE, halign="right", shorten=True)
 
+        ## PAYMENT METHOD (TOP-RIGHT, JUST ABOVE THE RETAILER) ##
+
+        self.payment_method_label = self._make_label(NOTE_FONT_SIZE, halign="right", shorten=True)
+
         ## DATE (CENTERED, AGAINST THE ROW'S TOP EDGE) ##
 
         self.timestamp_label = self._make_label(DATE_FONT_SIZE)
 
-        ## NOT IN BUDGET MARK (TOP-RIGHT, LIKE THE DATE; ONLY ON A TRANSACTION LEFT OUT OF THE BUDGET) ##
+        ## NOT IN BUDGET MARK (CENTERED, AGAINST THE ROW'S BOTTOM EDGE, LIKE THE DATE; ONLY ON A TRANSACTION LEFT OUT OF THE BUDGET) ##
 
         self.not_in_budget_label = self._make_label(DATE_FONT_SIZE)
 
@@ -119,6 +125,7 @@ class EntryRow(ButtonBehavior, FloatLayout):
             note_text=self.note_label.setter("text"),
             retailer_text=self.retailer_label.setter("text"),
             brand_text=self.brand_label.setter("text"),
+            payment_method_text=self.payment_method_label.setter("text"),
             amount_text=self.amount_label.setter("text"),
             category_color=self.update_color,
             in_budget=self.update_in_budget,
@@ -156,21 +163,25 @@ class EntryRow(ButtonBehavior, FloatLayout):
         self.amount_label.text_size = (text_width, None)
         self.note_label.text_size = (text_width, NOTE_LINES * self.note_line_height)
 
-        # The retailer and brand fill the rest of the row, with the same room on both sides #
+        # The payment method, retailer and brand fill the rest of the row, with the same room on both sides #
         side_width = max(0, self.width * (1 - NOTE_WIDTH) - 2 * TEXT_INSET)
-        self.retailer_label.text_size = self.brand_label.text_size = (side_width, None)
+        self.payment_method_label.text_size = self.retailer_label.text_size = self.brand_label.text_size = (side_width, None)
 
         self.amount_label.pos = (self.x + TEXT_INSET, self.top - BORDER_WIDTH - self.amount_label.height)
         self.note_label.pos = (self.x + TEXT_INSET, self.amount_label.y - self.note_label.height)
         self.timestamp_label.pos = (self.center_x - self.timestamp_label.width / 2, self.top - BORDER_WIDTH - self.timestamp_label.height)
+        self.payment_method_label.pos = (self.right - TEXT_INSET - self.payment_method_label.width, self.note_label.top)
         self.retailer_label.pos = (self.right - TEXT_INSET - self.retailer_label.width, self.note_label.top - self.retailer_label.height)
         self.brand_label.pos = (self.right - TEXT_INSET - self.brand_label.width, self.note_label.top - self.note_line_height - self.brand_label.height)
-        self.not_in_budget_label.pos = (self.right - TEXT_INSET - self.not_in_budget_label.width, self.top - BORDER_WIDTH - self.not_in_budget_label.height)
+        self.not_in_budget_label.pos = (self.center_x - self.not_in_budget_label.width / 2, self.y + BORDER_WIDTH)
 
     def update_color(self, instance, value):
         self.bg_color_instruction.rgba = value
         color = contrast_color(value)
-        for label in (self.category_label, self.amount_label, self.note_label, self.retailer_label, self.brand_label, self.timestamp_label, self.not_in_budget_label):
+        for label in (
+            self.category_label, self.amount_label, self.note_label, self.retailer_label, self.brand_label,
+            self.payment_method_label, self.timestamp_label, self.not_in_budget_label
+        ):
             label.color = color
 
     def update_in_budget(self, instance, value):

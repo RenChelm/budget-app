@@ -73,7 +73,7 @@ def test_build_handles_missing_files(tmp_path, kivy_window):
 
     assert instance.saved_amounts == []
     assert instance.saved_categories == []
-    assert instance.saved_names == {"retailer": [], "brand": []}
+    assert instance.saved_names == {"retailer": [], "brand": [], "payment_method": []}
     assert instance.saved_colors == []
 
 
@@ -103,8 +103,25 @@ def test_build_loads_saved_retailers_and_brands(tmp_path, kivy_window):
     assert instance.saved_names == {
         "retailer": [{"name": "Target", "color": [0.9, 0.3, 0.3, 1]}, {"name": "Walmart", "color": None}],
         "brand": [],
+        "payment_method": [],
     }
-    assert instance.names_files == {"retailer": str(tmp_path / "retailers.json"), "brand": str(tmp_path / "brands.json")}
+    assert instance.names_files == {
+        "retailer": str(tmp_path / "retailers.json"),
+        "brand": str(tmp_path / "brands.json"),
+        "payment_method": str(tmp_path / "payment_methods.json"),
+    }
+
+
+def test_build_loads_saved_payment_methods(tmp_path, kivy_window):
+    from main import BudgetApp
+
+    (tmp_path / "payment_methods.json").write_text(json.dumps([{"name": "Cash", "color": None}, {"name": "Visa", "color": [0.3, 0.6, 0.9, 1]}]))
+
+    instance = BudgetApp()
+    instance._user_data_dir = str(tmp_path)
+    instance.build()
+
+    assert instance.saved_names["payment_method"] == [{"name": "Cash", "color": None}, {"name": "Visa", "color": [0.3, 0.6, 0.9, 1]}]
 
 
 def test_build_loads_older_lists_of_plain_names_as_names_with_no_color(tmp_path, kivy_window):

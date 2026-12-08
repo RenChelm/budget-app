@@ -292,12 +292,12 @@ def test_retailer_and_brand_slices_take_their_saved_colors(kivy_window):
     assert [s["color"] for s in current.brand_chart.slices] == [SERIES_COLORS[0]]
 
 
-def test_charts_run_category_then_retailer_then_brand_under_the_weeks(kivy_window):
+def test_charts_run_category_then_retailer_then_brand_then_payment_method_under_the_weeks(kivy_window):
     page = _history_screen(FakeApp()).carousel.current_slide
     order = list(reversed(page.content.children))
 
-    charts = [page.category_chart, page.retailer_chart, page.brand_chart]
-    assert [order.index(chart) for chart in charts] == [len(order) - 3, len(order) - 2, len(order) - 1]
+    charts = [page.category_chart, page.retailer_chart, page.brand_chart, page.payment_chart]
+    assert [order.index(chart) for chart in charts] == [len(order) - 4, len(order) - 3, len(order) - 2, len(order) - 1]
     assert order.index(page.week_rows[-1]) < order.index(page.category_chart)
 
 
@@ -907,12 +907,19 @@ def test_summary_text(weeks, weekly_max, text):
 
 def test_with_name_colors_colors_each_total_without_changing_the_period():
     red = [0.9, 0.3, 0.3, 1]
-    period = {"start": WEEK_START, "retailers": [{"name": "Walmart", "amount": 5.0}], "brands": [{"name": "Lay's", "amount": 2.0}]}
+    blue = [0.3, 0.6, 0.9, 1]
+    period = {
+        "start": WEEK_START,
+        "retailers": [{"name": "Walmart", "amount": 5.0}],
+        "brands": [{"name": "Lay's", "amount": 2.0}],
+        "payment_methods": [{"name": "Visa", "amount": 7.0}],
+    }
 
-    colored = with_name_colors(period, {"retailer": [{"name": "walmart", "color": red}]})
+    colored = with_name_colors(period, {"retailer": [{"name": "walmart", "color": red}], "payment_method": [{"name": "Visa", "color": blue}]})
 
     assert colored["retailers"] == [{"name": "Walmart", "amount": 5.0, "color": red}]
     assert colored["brands"] == [{"name": "Lay's", "amount": 2.0, "color": None}]
+    assert colored["payment_methods"] == [{"name": "Visa", "amount": 7.0, "color": blue}]
     assert colored["start"] == WEEK_START
     assert "color" not in period["retailers"][0]
 

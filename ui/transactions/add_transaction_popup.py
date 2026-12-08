@@ -49,7 +49,7 @@ class AddTransactionPopup(ExpandingPopup):
 
         self.category_btn.bind(on_release=lambda x: self.open_category_window())
 
-        # Optional retailer and brand, hidden until Advanced is tapped #
+        # Optional retailer, brand and payment method, hidden until Advanced is tapped #
         self.advanced = AdvancedSection(app)
 
         save_btn = Button(text="Save", size_hint=(1, None), height=dp(44), color=(1, 1, 1, 1))
@@ -102,8 +102,7 @@ class AddTransactionPopup(ExpandingPopup):
             "timestamp": timestamp,
             "category": getattr(self.app, "selected_category", None),
             "note": value_note if value_note else None,
-            "retailer": self.advanced.choices["retailer"],
-            "brand": self.advanced.choices["brand"],
+            **self.advanced.choices,       # Retailer, brand and payment method #
             "in_budget": self.in_budget_row.active
         }
 

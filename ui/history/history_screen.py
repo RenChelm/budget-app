@@ -36,11 +36,16 @@ def summary_text(weeks, weekly_max):
     return f"Over budget in {weeks_over} of {len(weeks)} weeks"
 
 def with_name_colors(period, saved_names):
-    # A copy of the period with each retailer and brand total in the color picked for it (None if it has none) #
-    # Retailers and brands keep their colors in their lists, not on transactions; adding them here also #
+    # A copy of the period with each retailer, brand and payment method total in the color picked for it (None if it has none) #
+    # They keep their colors in their lists, not on transactions; adding them here also #
     # makes a color change count as a change to the page, so its graphs get redrawn #
     colored = lambda kind, totals: [{**total, "color": name_color(saved_names.get(kind, []), total["name"])} for total in totals]
-    return {**period, "retailers": colored("retailer", period["retailers"]), "brands": colored("brand", period["brands"])}
+    return {
+        **period,
+        "retailers": colored("retailer", period["retailers"]),
+        "brands": colored("brand", period["brands"]),
+        "payment_methods": colored("payment_method", period["payment_methods"]),
+    }
 
 ## ONE BUDGET PERIOD (HEADER + 4-5 WEEK ROWS + CHARTS + NEIGHBOR HINTS) ##
 
@@ -130,12 +135,13 @@ class PeriodPage(BoxLayout):
             self.week_rows.append(row)
             self.content.add_widget(row)
 
-        ## SPENDING BY CATEGORY, RETAILER AND BRAND ##
+        ## SPENDING BY CATEGORY, RETAILER, BRAND AND PAYMENT METHOD ##
 
         self.category_chart = CategoryChart(period["categories"])
         self.retailer_chart = NameChart("retailer", period["retailers"], period["spent"])
         self.brand_chart = NameChart("brand", period["brands"], period["spent"])
-        for chart in (self.category_chart, self.retailer_chart, self.brand_chart):
+        self.payment_chart = NameChart("payment_method", period["payment_methods"], period["spent"])
+        for chart in (self.category_chart, self.retailer_chart, self.brand_chart, self.payment_chart):
             self.content.add_widget(chart)
 
         ## NEIGHBOR HINTS ##

@@ -23,7 +23,7 @@ LEGEND_ROW_HEIGHT = dp(26)
 SECTION_SPACING = dp(8)
 CHART_GAP = dp(12)
 
-# Retailers and brands without a color of their own take these in order, biggest first #
+# Retailers, brands and payment methods without a color of their own take these in order, biggest first #
 # In this order every pair of neighbors around the ring (including last back to first, and Other's gray) #
 # stays apart for color-blind viewers too, checked against the app's green background #
 SERIES_COLORS = [get_color_from_hex(h) for h in ("#3987e5", "#d95926", "#199e70", "#c98500", "#d55181", "#008300")]
@@ -205,7 +205,7 @@ class CategoryChart(SpendingChart):
     def __init__(self, categories, **kwargs):
         super().__init__("Spending by Category", chart_slices(categories), **kwargs)
 
-## SPENDING BY RETAILER OR BRAND (ONLY TRANSACTIONS THAT HAVE ONE) ##
+## SPENDING BY RETAILER, BRAND OR PAYMENT METHOD (ONLY TRANSACTIONS THAT HAVE ONE) ##
 
 class NameChart(SpendingChart):
     def __init__(self, kind, totals, spent, **kwargs):

@@ -127,7 +127,7 @@ def category_totals(entries):
     return sorted(totals.values(), key=lambda total: total["amount"], reverse=True)
 
 def name_totals(entries, key):
-    # Spent per retailer or brand (`key`), biggest first; entries without one are left out #
+    # Spent per retailer, brand or payment method (`key`), biggest first; entries without one are left out #
     totals = {}
     for entry in entries:
         name = entry.get(key)
@@ -218,6 +218,7 @@ def history_periods(transactions, settings, now, since=None):
             "categories": category_totals(entries),
             "retailers": name_totals(entries, "retailer"),
             "brands": name_totals(entries, "brand"),
+            "payment_methods": name_totals(entries, "payment_method"),
         }
         period["carry_over"] = None if weekly else _carry_over(period, oldest, settings)
         if not weekly:

@@ -56,11 +56,11 @@ def opened_identifiers_popup(app):
     return popup
 
 
-def test_lists_categories_retailers_and_brands_in_that_order(kivy_window):
+def test_lists_categories_retailers_brands_and_payment_methods_in_that_order(kivy_window):
     popup = IdentifiersPopup(FakeApp())
 
     buttons = [w for w in reversed(popup.content.children)]
-    assert [b.text for b in buttons] == ["Categories", "Retailers/Platforms", "Brands/Creators"]
+    assert [b.text for b in buttons] == ["Categories", "Retailers/Platforms", "Brands/Creators", "Payment Methods"]
     assert all(isinstance(b, RoundedButton) for b in buttons)
     assert popup.title == "Identifiers"
 
@@ -69,6 +69,7 @@ def test_lists_categories_retailers_and_brands_in_that_order(kivy_window):
     ("categories", "FakeCategories", ()),
     ("retailers", "FakeNames", ("retailer",)),
     ("brands", "FakeNames", ("brand",)),
+    ("payment_methods", "FakeNames", ("payment_method",)),
 ])
 def test_each_choice_opens_its_list_for_managing(kivy_window, opened_menus, key, menu, args):
     app = FakeApp()
