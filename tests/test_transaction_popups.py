@@ -115,6 +115,60 @@ def test_picked_date_keeps_the_current_time_of_day(tmp_path, kivy_window):
     assert fake_app.shown_weeks == [timestamp]
 
 
+def test_picked_date_and_time_are_saved_together(tmp_path, kivy_window):
+    from datetime import time
+
+    fake_app = FakeApp(tmp_path)
+    popup = AddTransactionPopup(fake_app)
+    popup.amount_input_box.text = "5"
+    popup.date_input_box.set_day(date(2026, 9, 3))
+    popup.time_input_box.set_time(time(7, 15))
+
+    popup.save_text()
+
+    assert fake_app.saved_amounts[0]["timestamp"] == datetime(2026, 9, 3, 7, 15)
+
+
+def test_picked_time_alone_is_today(tmp_path, kivy_window):
+    from datetime import time
+
+    fake_app = FakeApp(tmp_path)
+    popup = AddTransactionPopup(fake_app)
+    popup.amount_input_box.text = "5"
+    popup.time_input_box.set_time(time(0, 0))     # Midnight, so it's never later than now #
+
+    popup.save_text()
+
+    assert fake_app.saved_amounts[0]["timestamp"] == datetime.combine(date.today(), time(0, 0))
+
+
+def test_later_today_is_rejected(tmp_path, kivy_window):
+    fake_app = FakeApp(tmp_path)
+    popup = AddTransactionPopup(fake_app)
+    popup.amount_input_box.text = "5"
+    later = datetime.now() + timedelta(minutes=2)
+    if later.date() != date.today():
+        pytest.skip("Too close to midnight for a later time today")
+    popup.time_input_box.set_time(later.time())
+
+    popup.save_text()
+
+    assert fake_app.saved_amounts == []
+    assert fake_app.errors == ["Time can't be in the future."]
+
+
+def test_save_text_rejects_a_bad_time(tmp_path, kivy_window):
+    fake_app = FakeApp(tmp_path)
+    popup = AddTransactionPopup(fake_app)
+    popup.amount_input_box.text = "5"
+    popup.time_input_box.text = "teatime"
+
+    popup.save_text()
+
+    assert fake_app.saved_amounts == []
+    assert fake_app.errors == ["Please enter a valid time."]
+
+
 def test_add_popup_prefills_the_given_day(tmp_path, kivy_window):
     popup = AddTransactionPopup(FakeApp(tmp_path), day=date(2026, 10, 1))
 
@@ -210,6 +264,67 @@ def test_save_edit_changes_date_and_keeps_time_of_day(tmp_path, kivy_window):
     assert fake_app.saved_amounts[0]["timestamp"] == datetime(2026, 8, 30, 18, 45)
     with open(fake_app.transactions_file) as f:
         assert json.load(f)[0]["timestamp"] == "2026-08-30 18:45:00"
+
+
+def test_edit_popup_shows_the_entry_time(tmp_path, kivy_window):
+    from datetime import time
+
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [
+        {"amount": 5.0, "timestamp": datetime(2026, 9, 3, 18, 45), "category": None, "note": None}
+    ]
+
+    popup = EditTransactionPopup(fake_app, 0)
+
+    assert popup.time_input_box.text == "06:45 PM"
+    assert popup.time_input_box.parse_time() == time(18, 45)
+
+
+def test_save_edit_changes_time_and_keeps_the_date(tmp_path, kivy_window):
+    from datetime import time
+
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [
+        {"amount": 5.0, "timestamp": datetime(2026, 9, 3, 18, 45), "category": None, "note": None}
+    ]
+    popup = EditTransactionPopup(fake_app, 0)
+    popup.time_input_box.set_time(time(8, 5))
+
+    popup.save_edit(0, "5", "")
+
+    assert fake_app.saved_amounts[0]["timestamp"] == datetime(2026, 9, 3, 8, 5)
+
+
+def test_save_edit_of_other_fields_keeps_the_exact_timestamp(tmp_path, kivy_window):
+    # The time field shows minutes only; saving shouldn't drop the seconds #
+    fake_app = FakeApp(tmp_path)
+    original = datetime(2026, 9, 3, 18, 45, 20, 123456)
+    fake_app.saved_amounts = [
+        {"amount": 5.0, "timestamp": original, "category": None, "note": None}
+    ]
+    popup = EditTransactionPopup(fake_app, 0)
+
+    popup.save_edit(0, "6", "lunch")
+
+    assert fake_app.saved_amounts[0]["timestamp"] == original
+
+
+def test_save_edit_rejects_a_time_later_today(tmp_path, kivy_window):
+    earlier = datetime.now() - timedelta(minutes=5)
+    later = datetime.now() + timedelta(minutes=5)
+    if earlier.date() != later.date():
+        pytest.skip("Too close to midnight")
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_amounts = [
+        {"amount": 5.0, "timestamp": earlier, "category": None, "note": None}
+    ]
+    popup = EditTransactionPopup(fake_app, 0)
+    popup.time_input_box.set_time(later.time())
+
+    popup.save_edit(0, "5", "")
+
+    assert fake_app.saved_amounts[0]["timestamp"] == earlier
+    assert fake_app.errors == ["Time can't be in the future."]
 
 
 def test_save_edit_blank_date_keeps_original_timestamp(tmp_path, kivy_window):

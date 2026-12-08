@@ -9,6 +9,7 @@ from ui.transactions.advanced_section import AdvancedSection
 from ui.inputs.check_row import CheckRow
 from ui.identifiers.category_select_popup import CategorySelectPopup
 from ui.inputs.date_input import DateInput
+from ui.inputs.time_input import TimeInput
 from ui.common.expanding_popup import ExpandingPopup
 from ui.inputs.number_input import NumberInput
 from ui.inputs.text_box import TextBox
@@ -32,12 +33,11 @@ class EditTransactionPopup(ExpandingPopup):
             height=dp(40)
         )
 
-        self.date_input_box = DateInput(
-            day=entry["timestamp"].date(),
-            hint_text="Enter Date",
-            size_hint_y=None,
-            height=dp(40)
-        )
+        self.date_input_box = DateInput(day=entry["timestamp"].date(), hint_text="Enter Date")
+        self.time_input_box = TimeInput(moment=entry["timestamp"].time(), hint_text="Enter Time")
+        when_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(10))
+        when_row.add_widget(self.date_input_box)
+        when_row.add_widget(self.time_input_box)
 
         existing_cat = entry.get("category")
 
@@ -98,7 +98,7 @@ class EditTransactionPopup(ExpandingPopup):
         btn_row.add_widget(save_btn)
 
         layout.add_widget(amount_input_box)
-        layout.add_widget(self.date_input_box)
+        layout.add_widget(when_row)
         layout.add_widget(category_btn)
         layout.add_widget(note_input_box)
         layout.add_widget(self.in_budget_row)
@@ -119,6 +119,7 @@ class EditTransactionPopup(ExpandingPopup):
 
         try:
             new_day = self.date_input_box.parse_day()
+            new_time = self.time_input_box.parse_time()
         except ValueError as error:
             self.app.show_error(str(error))
             return
@@ -126,18 +127,21 @@ class EditTransactionPopup(ExpandingPopup):
         new_note = new_note.strip()
         entry = self.app.saved_amounts[index]
 
+        # A blank date or time leaves that part of the timestamp as it was #
+        timestamp = datetime.combine(new_day or entry["timestamp"].date(), new_time or entry["timestamp"].time())
+        if timestamp != entry["timestamp"] and timestamp > datetime.now():
+            self.app.show_error("Time can't be in the future.")
+            return
+
         changes = {
             "amount": new_amount,
             "category": getattr(self.app, "selected_category", entry["category"]),
             "note": new_note if new_note else None,
             "retailer": self.advanced.choices["retailer"],
             "brand": self.advanced.choices["brand"],
-            "in_budget": self.in_budget_row.active
+            "in_budget": self.in_budget_row.active,
+            "timestamp": timestamp
         }
-
-        # A new date keeps the original time of day; blank leaves the date unchanged #
-        if new_day:
-            changes["timestamp"] = datetime.combine(new_day, entry["timestamp"].time())
 
         self.app.save_transactions(update_transaction(self.app.saved_amounts, index, changes))
         self.app.update_display()

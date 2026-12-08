@@ -9,6 +9,7 @@ from ui.transactions.advanced_section import AdvancedSection
 from ui.identifiers.category_select_popup import CategorySelectPopup
 from ui.inputs.check_row import CheckRow
 from ui.inputs.date_input import DateInput
+from ui.inputs.time_input import TimeInput
 from ui.common.expanding_popup import ExpandingPopup
 from ui.inputs.number_input import NumberInput
 from ui.inputs.text_box import TextBox
@@ -27,13 +28,12 @@ class AddTransactionPopup(ExpandingPopup):
             height=dp(40)
         )
 
-        # Blank means now; `day` pre-fills it when adding to a past week #
-        self.date_input_box = DateInput(
-            day=day,
-            hint_text="Enter Date (blank = now)",
-            size_hint_y=None,
-            height=dp(40)
-        )
+        # Blank means today and now; `day` pre-fills the date when adding to a past week #
+        self.date_input_box = DateInput(day=day, hint_text="Date (today)")
+        self.time_input_box = TimeInput(hint_text="Time (now)")
+        when_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(10))
+        when_row.add_widget(self.date_input_box)
+        when_row.add_widget(self.time_input_box)
 
         self.category_btn = Button(text="Select Category", size_hint=(1, None), height=dp(44), color=(1, 1, 1, 1))
 
@@ -56,7 +56,7 @@ class AddTransactionPopup(ExpandingPopup):
         save_btn.bind(on_release=lambda x: self.save_text())
 
         layout.add_widget(self.amount_input_box)
-        layout.add_widget(self.date_input_box)
+        layout.add_widget(when_row)
         layout.add_widget(self.category_btn)
         layout.add_widget(self.note_input_box)
         layout.add_widget(self.in_budget_row)
@@ -83,13 +83,17 @@ class AddTransactionPopup(ExpandingPopup):
 
         try:
             day = self.date_input_box.parse_day()
+            time_of_day = self.time_input_box.parse_time()
         except ValueError as error:
             self.app.show_error(str(error))
             return
 
-        # A picked day keeps the current time of day #
+        # A blank date is today and a blank time is now, so a picked day alone keeps the current time of day #
         now = datetime.now()
-        timestamp = datetime.combine(day, now.time()) if day else now
+        timestamp = datetime.combine(day or now.date(), time_of_day or now.time())
+        if timestamp > now:
+            self.app.show_error("Time can't be in the future.")
+            return
 
         value_note = self.note_input_box.text.strip()
 

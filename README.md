@@ -7,7 +7,7 @@ A mobile-friendly personal finance tracker built with **Python** and the **Kivy 
 - **Transaction Management**: Add transactions to the week you're viewing, including past weeks you missed, and tap any transaction to edit or delete it. Amount fields open the number pad on Android.
 - **Include in Budget**: Untick Include in budget when adding or editing a transaction to leave it out of the budget. It stays in its week's list, dimmed and marked "Not in budget", but counts toward nothing: not Spent, Left or Over by, not what's added to or subtracted from the next week, not the transaction count, and not Spending History's week rows or graphs. Refunding a purchase left out of the budget leaves the refund out too.
 - **Refunds**: Tap a purchase and then Refund to add its refund, which starts at the full amount and can be lowered for a partial refund. The refund is saved as a negative copy of the purchase (same category, retailer/platform and brand/creator, noted "Refund") dated at the purchase's own time, so it comes off the spending of the week the purchase was in, along with anything that week added to or subtracted from the next one. A refund can't be more than the purchase.
-- **Transaction Dates**: Pick the date a transaction happened with Android's date picker, or leave it blank to use the current time. Dates can be changed when editing.
+- **Transaction Dates and Times**: Pick the date and time a transaction happened with Android's date and time pickers, or leave either blank to use today or the current time. Both can be changed when editing, and neither can be in the future.
 - **Weekly Transactions View**: The main page shows the current week's transactions. Swipe sideways (or tap the arrows) to move between the weeks of the current budget period.
 - **Custom Categories**: Group expenses by creating custom persistent categories with several color options. Custom Color opens a color wheel with a brightness slider for any other color, and colors saved from it stay beneath the defaults for every category to use. A search bar at the top of the list finds a category, and New Category at the bottom adds one, starting with whatever was typed in the search.
 - **Identifiers Menu**: The Identifiers button on the main page opens a menu of Categories, Retailers/Platforms and Brands/Creators, each opening its list to add to, rename or remove from.
@@ -112,12 +112,14 @@ Key build configuration:
 - `ui/common/color_utils.py`: Self contained function that handles luminance-based font color for categories to improve text visibility, plus the shared green Save/Add button color.
 - `ui/common/expanding_popup.py`: Self contained base class for popups that fit their content and grow downward (top edge stays put) when a section opens.
 - `ui/common/page_carousel.py`: Self contained class for swipeable pages, so the main page, history and week screens all share the same swipe settings. A quick flick turns the page even when it's short, and the page finishes sliding at the speed it was flicked.
+- `ui/common/stretched_text.py`: Self contained widget that draws its text stretched to fill the whole widget, edge to edge (or up to its padding), so short text is pulled wide and long text is squeezed narrow. Used for the category name on each transaction row.
 - `ui/buttons/chevron_button.py`: Self contained class for the chevron icon button (back button and week arrows).
 - `ui/buttons/menu_button.py`: Self contained class for the three-bar menu icon button (WIP).
 - `ui/buttons/rounded_button.py`: Self contained class for buttons with rounded corners (rounded as much as the entry rows) that darken while pressed, used for the four buttons at the bottom of the main page.
 - `ui/inputs/check_row.py`: Self contained class for a checkbox with its label, where tapping the label ticks it too (Include in budget).
 - `ui/inputs/choice_row.py`: Self contained class for a row of buttons where exactly one option is selected (budget period type and week start day).
 - `ui/inputs/date_input.py`: Self contained class for the date field that opens Android's date picker (typed on desktop).
+- `ui/inputs/time_input.py`: Self contained class for the time field that opens Android's time picker, on a 12- or 24-hour clock as the phone is set (typed on desktop).
 - `ui/inputs/number_input.py`: Self contained class for numeric text inputs that open the number pad on Android.
 - `ui/inputs/text_box.py`: Self contained class for text inputs that reopen Android's keyboard when tapped again after it was hidden.
 - `ui/system/back_swipe.py`: Self contained function that turns on `BackSwipeFilter` on Android.
