@@ -186,6 +186,10 @@ The top-level `.py` files have no Kivy in them, so they're easy to test. Their f
 - `assets/images/icon.png`: App icon (WIP).
 - `DEVELOPMENT.md`: Personal development notes.
 
+## Credits
+
+- **Motion Control** font by JapanYoshi ([DeviantArt](https://japanyoshi.deviantart.com), [Behance](https://www.behance.net/japanyoshi)), used for the category names on transaction rows. The font isn't included in this repository; without it in `assets/fonts/motion-control/`, the app uses Kivy's default font.
+
 ## License
 
 Copyright (C) 2026 James (Ren) Hyde

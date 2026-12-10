@@ -6,7 +6,7 @@ bin/
 *.apk
 *.aab
 
-# Font files (personal use only licenses)
+# Fonts
 assets/fonts/
 
 # Python virtual environments
