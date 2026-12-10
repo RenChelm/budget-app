@@ -168,6 +168,24 @@ def summarize_week(transactions, start, end, weekly_max, now, carried_in=0):
         "top_share": min(top["amount"] / spent, 1) if top else 0,
     }
 
+def monthly_max_on(settings):
+    # True when the budget is one max for the whole month (monthly mode only; weekly mode always has weekly maxes) #
+    return settings["mode"] == "monthly" and settings.get("max_per") == "month"
+
+def _month_weeks(transactions, bounds, month_budget, now):
+    # With a monthly max, each week's budget is what was left of the month when it began, so a week's "left" #
+    # is what's left of the month once it's over (or now, for this week), and overspending eats into later weeks #
+    weeks = []
+    spent_before = 0
+    for ws, we in bounds:
+        remaining = month_budget - spent_before if month_budget is not None else None
+        week = summarize_week(transactions, ws, we, remaining, now)
+        week["month_budget"] = month_budget
+        week["carry_over"] = None
+        spent_before += week["spent"]
+        weeks.append(week)
+    return weeks
+
 def history_periods(transactions, settings, now, since=None):
     # Every period from the one holding the oldest transaction (or `since`, if earlier) through the current one #
     # Carry-overs make each budget depend on the one before, so they're worked out oldest first #
@@ -175,6 +193,7 @@ def history_periods(transactions, settings, now, since=None):
     current = period_bounds(now, settings)[0]
     start = period_bounds(min(oldest, now, since or now), settings)[0]
     weekly = settings["mode"] == "weekly"
+    per_month = monthly_max_on(settings)
 
     periods = []
     carry = 0  # What was left of the last week (weekly mode) or period (monthly mode), if it's being added on #
@@ -182,34 +201,47 @@ def history_periods(transactions, settings, now, since=None):
         end = period_bounds(start, settings)[1]
         weekly_max = weekly_max_for(start, settings["weekly_max_history"])
         long_week_max = weekly_max_for(start, settings["long_week_max_history"])
+        monthly_max = weekly_max_for(start, settings.get("monthly_max_history", [])) if per_month else None
         bounds = period_weeks(start, end)
         share = carry / len(bounds)  # Monthly mode splits it evenly over the period's weeks #
 
-        weeks = []
-        for ws, we in bounds:
-            if weekly:
-                week = summarize_week(transactions, ws, we, weekly_max, now, carry)
-                week["carry_over"] = _carry_over(week, oldest, settings)
-                carry = _carried(week)
-            else:
-                # The last week can be 8-10 days long and may have its own max #
-                use_long = (we - ws).days > 7 and weekly_max is not None and long_week_max is not None
-                week = summarize_week(transactions, ws, we, long_week_max if use_long else weekly_max, now, share)
-                week["carry_over"] = None
-            weeks.append(week)
+        # A monthly max takes the place of the weekly maxes, and last month's amount is added to the month as a whole #
+        if per_month:
+            weekly_max = None
+            month_budget = monthly_max + carry if monthly_max is not None else None
+            weeks = _month_weeks(transactions, bounds, month_budget, now)
+        else:
+            weeks = []
+            for ws, we in bounds:
+                if weekly:
+                    week = summarize_week(transactions, ws, we, weekly_max, now, carry)
+                    week["carry_over"] = _carry_over(week, oldest, settings)
+                    carry = _carried(week)
+                else:
+                    # The last week can be 8-10 days long and may have its own max #
+                    use_long = (we - ws).days > 7 and weekly_max is not None and long_week_max is not None
+                    week = summarize_week(transactions, ws, we, long_week_max if use_long else weekly_max, now, share)
+                    week["carry_over"] = None
+                weeks.append(week)
 
         # Weekly mode's months only group weeks, so moving money between weeks never changes the total, even into #
         # a month's first week; the overspend or leftover already counts where it happened. Monthly mode's month #
         # is the budget itself, so last month's amount added or subtracted does change it #
         spent = sum(week["spent"] for week in weeks)
         incoming = 0 if weekly else sum(week["carried_in"] for week in weeks)
-        budget = sum(week["weekly_max"] for week in weeks) + incoming if weekly_max is not None else None
+        if per_month:
+            incoming = carry if monthly_max is not None else 0
+            budget = month_budget
+        else:
+            budget = sum(week["weekly_max"] for week in weeks) + incoming if weekly_max is not None else None
         entries = [entry for entry in transactions if start <= entry["timestamp"] < end and in_budget(entry)]
         period = {
             "start": start,
             "end": end,
             "status": _status(start, end, now),
             "weekly_max": weekly_max,
+            "max_per": "month" if per_month else "week",
+            "monthly_max": monthly_max,
             "spent": spent,
             "budget": budget,
             "carried_in": incoming,
@@ -221,6 +253,12 @@ def history_periods(transactions, settings, now, since=None):
             "payment_methods": name_totals(entries, "payment_method"),
         }
         period["carry_over"] = None if weekly else _carry_over(period, oldest, settings)
+
+        # Monthly mode's month is the budget, so every week of it also carries the month's left (or over), #
+        # the same in each week, for the main page to show beside (or, with a monthly max, in place of) the week's own #
+        if not weekly:
+            for week in weeks:
+                week["month_left"] = period["left"]
         if not weekly:
             carry = _carried(period)
 

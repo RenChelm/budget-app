@@ -11,6 +11,8 @@ from storage import SavedData
 class FakeApp(SavedData):
     def __init__(self, tmp_path):
         self.saved_amounts = []
+        self.budgets = [{"name": "Budget", "settings": {}}]
+        self.current_budget = "Budget"
         self.transactions_file = str(tmp_path / "transactions.json")
         self.selected_category = None
         self.errors = []

@@ -64,7 +64,9 @@ def test_text_boxes_that_open_the_keyboard_all_use_text_box(tmp_path, kivy_windo
     from ui.inputs.number_input import NumberInput
 
     app = SimpleNamespace(
-        saved_amounts=[{"amount": 5.0, "timestamp": datetime.now(), "category": None, "note": None}]
+        saved_amounts=[{"amount": 5.0, "timestamp": datetime.now(), "category": None, "note": None}],
+        budgets=[{"name": "Budget", "settings": {}}],
+        current_budget="Budget"
     )
 
     assert issubclass(NumberInput, TextBox)

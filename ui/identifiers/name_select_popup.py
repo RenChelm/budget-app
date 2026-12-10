@@ -54,12 +54,14 @@ def edit_entry(entries, old, new, color):
 ## PICK, ADD, RENAME OR REMOVE A RETAILER, BRAND OR PAYMENT METHOD ##
 
 class NameSelectPopup(Popup):
-    def __init__(self, app, kind, on_select=None, on_rename=None, **kwargs):
+    # `label`, `plural` and `allow_none` are for lists other than retailers, brands and payment methods (budgets), #
+    # which subclass this and keep their names somewhere else #
+    def __init__(self, app, kind, on_select=None, on_rename=None, label=None, plural=None, allow_none=True, **kwargs):
         super().__init__(**kwargs)
         self.app = app
         self.kind = kind
-        self.label = NAME_KINDS[kind]
-        self.plural = NAME_KIND_PLURALS[kind]
+        self.label = label or NAME_KINDS[kind]
+        self.plural = plural or NAME_KIND_PLURALS[kind]
         self.on_select = on_select
         self.on_rename = on_rename
 
@@ -76,7 +78,7 @@ class NameSelectPopup(Popup):
         self.list_layout.bind(minimum_height=self.list_layout.setter("height"))
 
         self.clear_btn = None
-        if self.picking:
+        if self.picking and allow_none:
             self.clear_btn = Button(
                 text=f"No {self.label}",
                 size_hint_y=None,

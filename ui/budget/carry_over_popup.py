@@ -26,7 +26,8 @@ class CarryOverPopup(Popup):
         message = f"You spent {format_money(span['spent'])} of {format_money(span['budget'])} last {unit}.\n\n{question}"
 
         # Monthly mode splits it evenly over the month's weeks #
-        if mode == "monthly":
+        # (A monthly max isn't split, the whole month gets it) #
+        if mode == "monthly" and current.get("monthly_max") is None:
             weeks = len(current["weeks"])
             message += f" Each of its {weeks} weeks gets ${amount / weeks:.2f} {'less' if over else 'more'}."
 

@@ -28,6 +28,18 @@ scripts/emulator/run_on_emulator.sh --fresh    # uninstall first (wipes saved da
 ```
 - Boots the emulator if needed, installs the APK, launches the app and streams the Python logs and tracebacks. Ctrl+C stops the logs; the emulator keeps running.
 
+## Dummy Data for Testing
+### Fill the app with dummy data:
+```bash
+kivyenv/bin/python scripts/dummy_data.py              # desktop app (~/.config/budget)
+kivyenv/bin/python scripts/dummy_data.py --emulator   # debug APK on the running emulator
+```
+- Makes about 8 months of transactions across four budgets: Everyday (monthly, weekly maxes that changed partway, a long week max), Weekend Trip (monthly with one monthly max, over budget this month), Side Hustle (weekly, weeks starting Sunday) and Gifts (no max).
+- Covers custom categories and colors, retailers/platforms, brands/creators and payment methods (with and without colors, some too long to fit), long notes, refunds, money coming in, transactions left out of the budget, answered carry-overs, and an unanswered one for last month so the carry-over question shows on opening.
+- Whatever was there is backed up first, next to the data folder (`~/.config/budget-backup-<time>`) or, for the emulator, in `~/.config/budget-emulator-backups/`. To put the desktop data back, copy the backup's files over `~/.config/budget`.
+- `--old-format` writes one budget the way the app saved it before multiple budgets, so the app asks for its name on opening. `--seed <number>` gives different (but repeatable) data. `--dir <folder>` writes somewhere else.
+- `--emulator` needs a debug build installed (it uses `adb run-as`), and stops the app first.
+
 ## Creating a Release
 ### Upload new release to github
 ```bash

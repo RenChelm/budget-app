@@ -1,15 +1,20 @@
-from kivy.uix.behaviors import ButtonBehavior
-from kivy.uix.widget import Widget
 from kivy.graphics import Color, Line
 from kivy.metrics import dp
 
+from ui.budget.budget_menu import TITLE_BORDER_COLOR, TOP_BAR_COLOR
+from ui.buttons.rounded_button import RoundedButton
+
 ## MENU ICON (THREE BARS) ##
+# The same rounded button as the budget title and the sort icon (the top bar's green, a shade darker outline, #
+# darker while pressed), square and as tall as the title. It doesn't open anything yet #
 
-class MenuButton(ButtonBehavior, Widget):
+MENU_BUTTON_SIZE = dp(40)
+
+class MenuButton(RoundedButton):
     def __init__(self, **kwargs):
-        super().__init__(**kwargs)
+        super().__init__(fill_color=TOP_BAR_COLOR, border_color=TITLE_BORDER_COLOR, **kwargs)
 
-        with self.canvas:
+        with self.canvas.after:
             Color(1, 1, 1, 1)
             self.bars = [Line(width=dp(1.5), cap="round") for _ in range(3)]
 

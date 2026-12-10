@@ -82,7 +82,10 @@ class WeekTransactionsPage(BoxLayout):
     def refresh(self, app, now):
         name = "This Week" if self.start <= now < self.end else f"Week {self.number}"
         self.title_label.text = f"{name} · {format_range(self.start, self.end)}"
-        pairs = sorted_transactions(app.saved_amounts, self.start, self.end, app.sort_by, app.sort_descending)
+        # Only the budget being shown's transactions #
+        pairs = sorted_transactions(
+            app.saved_amounts, self.start, self.end, app.sort_by, app.sort_descending, keep=app.in_current_budget
+        )
         self.rv.data = [row_data(index, entry) for index, entry in pairs]
 
         if self.rv.data:

@@ -23,27 +23,36 @@ WEEK_START, WEEK_END = datetime(2026, 10, 15), datetime(2026, 10, 22)
 
 class FakeApp:
     def __init__(self, saved_amounts=None, start_day=15, weekly_max_history=None, mode="monthly", start_weekday=0,
-                 long_week_max_history=None, carry_overs=None):
+                 long_week_max_history=None, carry_overs=None, max_per="week", monthly_max_history=None):
         self.saved_amounts = saved_amounts or []
+        self.current_budget = "Budget"
         self.budget_settings = {
             "mode": mode,
             "start_day": start_day,
             "start_weekday": start_weekday,
+            "max_per": max_per,
             "weekly_max_history": weekly_max_history or [],
             "long_week_max_history": long_week_max_history or [],
+            "monthly_max_history": monthly_max_history or [],
             "carry_overs": carry_overs or []
         }
+        self.budgets = [{"name": "Budget", "color": None, "settings": self.budget_settings}]
         self.errors = []
+        self.monthly_max_updates = []
         self.budget_updates = []
         self.show_main_calls = 0
         self.opened_weeks = []
         self.carry_over_choices = []
 
+    def budget_transactions(self):
+        return self.saved_amounts
+
     def show_error(self, message):
         self.errors.append(message)
 
-    def update_budget(self, changes, weekly_max, long_week_max=None):
+    def update_budget(self, changes, weekly_max, long_week_max=None, monthly_max="kept", budget=None):
         self.budget_updates.append((changes, weekly_max, long_week_max))
+        self.monthly_max_updates.append(monthly_max)
 
     def set_carry_over(self, span, carried):
         self.carry_over_choices.append((span["start"], span["end"], span["carry_over"]["over"], carried))
@@ -632,7 +641,7 @@ def test_budget_popup_prefills_weekly_mode(kivy_window):
     assert popup.mode_choice.value == "weekly"
     assert popup.weekday_choice.value == 6
     assert popup.start_label.text == "Weeks Start On"
-    assert popup.mode_section.children == [popup.weekday_choice, popup.start_label]
+    assert popup.mode_section.children == [popup.weekday_choice, popup.start_label, popup.max_input_box, popup.weekly_max_label]
     assert popup.period_label.text.startswith("This week:")
 
 
@@ -641,12 +650,12 @@ def test_budget_popup_switches_to_weekly_and_saves_the_weekday(kivy_window):
     popup = BudgetPopup(app)
 
     popup.mode_choice.buttons["weekly"].dispatch("on_release")
-    assert popup.mode_section.children == [popup.weekday_choice, popup.start_label]
+    assert popup.mode_section.children == [popup.weekday_choice, popup.start_label, popup.max_input_box, popup.weekly_max_label]
 
     popup.weekday_choice.buttons[6].dispatch("on_release")
     popup.save_budget()
 
-    assert app.budget_updates == [({"mode": "weekly", "start_day": 15, "start_weekday": 6}, None, None)]
+    assert app.budget_updates == [({"mode": "weekly", "start_day": 15, "start_weekday": 6, "max_per": "week"}, None, None)]
     assert app.errors == []
 
 
@@ -668,7 +677,7 @@ def test_budget_popup_weekly_mode_ignores_the_hidden_start_day(kivy_window):
 
     popup.save_budget()
 
-    assert app.budget_updates == [({"mode": "weekly", "start_day": 15, "start_weekday": 0}, None, None)]
+    assert app.budget_updates == [({"mode": "weekly", "start_day": 15, "start_weekday": 0, "max_per": "week"}, None, None)]
     assert app.errors == []
 
 
@@ -694,12 +703,12 @@ def test_budget_popup_previews_the_long_week(kivy_window, popup_now):
 
 def test_budget_popup_long_week_field_only_shows_for_monthly(kivy_window):
     popup = BudgetPopup(FakeApp())
-    monthly_height = popup.height
+    monthly_height = popup.form.height
 
     popup.mode_choice.value = "weekly"
 
     assert popup.long_week_input_box not in popup.mode_section.children
-    assert popup.height < monthly_height
+    assert popup.form.height < monthly_height
 
 
 def test_budget_popup_prefills_and_saves_long_week_max(kivy_window):
@@ -714,7 +723,7 @@ def test_budget_popup_prefills_and_saves_long_week_max(kivy_window):
     popup.long_week_input_box.text = "225"
     popup.save_budget()
 
-    assert app.budget_updates == [({"mode": "monthly", "start_day": 15, "start_weekday": 0}, 150.0, 225.0)]
+    assert app.budget_updates == [({"mode": "monthly", "start_day": 15, "start_weekday": 0, "max_per": "week"}, 150.0, 225.0)]
 
 
 @pytest.mark.parametrize("long_week_max", ["0", "."])
@@ -736,7 +745,7 @@ def test_budget_popup_weekly_mode_keeps_the_hidden_long_week_max(kivy_window):
 
     popup.save_budget()
 
-    assert app.budget_updates == [({"mode": "weekly", "start_day": 15, "start_weekday": 0}, None, 200.0)]
+    assert app.budget_updates == [({"mode": "weekly", "start_day": 15, "start_weekday": 0, "max_per": "week"}, None, 200.0)]
 
 
 def test_budget_popup_saves_valid_settings(kivy_window):
@@ -747,7 +756,7 @@ def test_budget_popup_saves_valid_settings(kivy_window):
 
     popup.save_budget()
 
-    assert app.budget_updates == [({"mode": "monthly", "start_day": 20, "start_weekday": 0}, 175.5, None)]
+    assert app.budget_updates == [({"mode": "monthly", "start_day": 20, "start_weekday": 0, "max_per": "week"}, 175.5, None)]
     assert app.errors == []
 
 
@@ -758,7 +767,7 @@ def test_budget_popup_blank_max_means_no_limit(kivy_window):
 
     popup.save_budget()
 
-    assert app.budget_updates == [({"mode": "monthly", "start_day": 15, "start_weekday": 0}, None, None)]
+    assert app.budget_updates == [({"mode": "monthly", "start_day": 15, "start_weekday": 0, "max_per": "week"}, None, None)]
 
 
 @pytest.mark.parametrize("start_day", ["0", "32", ""])
@@ -935,3 +944,129 @@ def test_row_colors_upcoming_week_is_see_through_and_dimmed():
     fill, text_color, border_color, border_width = row_colors(make_week([], now=datetime(2026, 10, 1)))
 
     assert (fill, text_color, border_width) == ((0, 0, 0, 0), UPCOMING_TEXT_COLOR, BORDER_WIDTH)
+
+
+## MONTHLY MAX ##
+
+def _monthly_max_app(amount=600.0, **kwargs):
+    return FakeApp(
+        max_per="month",
+        weekly_max_history=[{"from": datetime(2020, 1, 15), "amount": 150.0}],
+        long_week_max_history=[{"from": datetime(2020, 1, 15), "amount": 200.0}],
+        monthly_max_history=[{"from": datetime(2020, 1, 15), "amount": amount}] if amount is not None else [],
+        **kwargs
+    )
+
+
+def test_budget_popup_offers_a_weekly_or_monthly_max_in_monthly_mode_only(kivy_window):
+    popup = BudgetPopup(FakeApp())
+
+    assert popup.max_per_choice.value == "week"
+    assert popup.max_per_row in popup.mode_section.children
+    assert popup.max_input_box in popup.mode_section.children
+    assert popup.monthly_max_input_box not in popup.mode_section.children
+
+    popup.mode_choice.buttons["weekly"].dispatch("on_release")
+    assert popup.max_per_row not in popup.mode_section.children
+
+
+def test_budget_popup_with_a_monthly_max_shows_it_in_place_of_the_weekly_maxes(kivy_window):
+    popup = BudgetPopup(_monthly_max_app())
+
+    assert popup.max_per_choice.value == "month"
+    assert popup.monthly_max_input_box.text == "600.00"
+    assert popup.mode_section.children == [
+        popup.start_day_input_box, popup.start_label, popup.monthly_max_input_box, popup.monthly_max_label, popup.max_per_row
+    ]
+    assert "Long week" not in popup.period_label.text
+    assert popup.mode_section.height == pytest.approx(
+        sum(w.height for w in popup.mode_section.children) + popup.mode_section.spacing * 4
+    )
+
+
+def test_budget_popup_switching_to_a_monthly_max_saves_it_and_keeps_the_weekly_maxes(kivy_window):
+    app = FakeApp(
+        weekly_max_history=[{"from": datetime(2020, 1, 15), "amount": 150.0}],
+        long_week_max_history=[{"from": datetime(2020, 1, 15), "amount": 200.0}]
+    )
+    popup = BudgetPopup(app)
+
+    popup.max_per_choice.buttons["month"].dispatch("on_release")
+    popup.max_input_box.text = "not a number"     # Hidden, so it's not checked #
+    popup.monthly_max_input_box.text = "550"
+    popup.save_budget()
+
+    assert app.errors == []
+    assert app.budget_updates == [({"mode": "monthly", "start_day": 15, "start_weekday": 0, "max_per": "month"}, 150.0, 200.0)]
+    assert app.monthly_max_updates == [550.0]
+
+
+def test_budget_popup_blank_monthly_max_means_no_limit(kivy_window):
+    app = _monthly_max_app()
+    popup = BudgetPopup(app)
+    popup.monthly_max_input_box.text = ""
+    popup.save_budget()
+
+    assert app.monthly_max_updates == [None]
+
+
+@pytest.mark.parametrize("text", ["0", "."])
+def test_budget_popup_rejects_an_invalid_monthly_max(kivy_window, text):
+    app = _monthly_max_app()
+    popup = BudgetPopup(app)
+    popup.monthly_max_input_box.text = text
+    popup.save_budget()
+
+    assert app.errors == ["Please enter a monthly\nmax above $0."]
+    assert app.budget_updates == []
+
+
+def test_budget_popup_switching_back_to_weekly_maxes_leaves_the_monthly_max(kivy_window):
+    app = _monthly_max_app()
+    popup = BudgetPopup(app)
+    popup.max_per_choice.buttons["week"].dispatch("on_release")
+
+    assert popup.max_input_box.text == "150.00"
+    popup.save_budget()
+
+    assert app.budget_updates[0][0]["max_per"] == "week"
+    assert app.monthly_max_updates == ["kept"]
+
+
+def test_period_header_with_a_monthly_max_shows_the_month_and_whats_left_per_day(kivy_window):
+    app = _monthly_max_app(saved_amounts=[make_entry(100.0, datetime(2026, 10, 16), FOOD)])
+    page = _history_screen(app).carousel.slides[-1]
+    page.build()
+
+    assert page.total_label.text == "$100.00 of $600.00 this month"
+    # Oct 22 to Nov 15 is 24 days #
+    assert page.summary_label.text == "This month: $20.83/day · 24 days left"
+    assert [row.status_label.text for row in page.week_rows] == ["$500.00 left", "$500.00 left", "", ""]     # Upcoming weeks show none #
+
+
+def test_period_header_with_a_monthly_max_but_none_set(kivy_window):
+    page = _history_screen(_monthly_max_app(None)).carousel.slides[-1]
+    page.build()
+
+    assert page.total_label.text == "$0.00 spent"
+    assert page.summary_label.text == "Tap Budget to set a monthly max"
+
+
+@pytest.mark.parametrize("spent, status, text", [
+    (700.0, "current", "This month: $100.00 over"),
+    (700.0, "past", "Over budget by $100.00"),
+    (100.0, "past", "Under budget this month"),
+])
+def test_month_summary_text(spent, status, text):
+    from ui.history.history_screen import month_summary_text
+
+    period = {"budget": 600.0, "left": 600.0 - spent, "status": status, "weeks": [], "end": WEEK_END}
+    assert month_summary_text(period) == text
+
+
+def test_carry_over_popup_does_not_split_a_month_with_a_monthly_max(kivy_window):
+    from ui.budget.carry_over_popup import CarryOverPopup
+
+    popup = CarryOverPopup(FakeApp(), _carry_span(80.0), {"weeks": [{}] * 4, "monthly_max": 600.0}, mode="monthly")
+
+    assert popup.message_label.text.endswith("Add the $80.00 you didn't spend to this month?")

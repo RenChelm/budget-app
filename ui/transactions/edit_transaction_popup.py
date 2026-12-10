@@ -6,6 +6,8 @@ from datetime import datetime
 
 from transactions import in_budget, update_transaction
 from ui.transactions.advanced_section import AdvancedSection
+from ui.budget.budget_list_popup import BudgetChoiceButton
+from budgets import budget_of
 from ui.inputs.check_row import CheckRow
 from ui.identifiers.category_select_popup import CategorySelectPopup
 from ui.inputs.date_input import DateInput
@@ -51,6 +53,11 @@ class EditTransactionPopup(ExpandingPopup):
 
         # Unticked, the transaction counts toward nothing (spent, left, graphs or counts) #
         self.in_budget_row = CheckRow("Include in budget", active=in_budget(entry))
+
+        # With more than one budget, a button can move it to another one #
+        self.budget_btn = None
+        if len(app.budgets) > 1:
+            self.budget_btn = BudgetChoiceButton(app, budget_of(entry, app.default_budget))
 
         category_btn = Button(
             text=existing_cat["name"] if isinstance(existing_cat, dict) else "Uncategorized",
@@ -103,6 +110,8 @@ class EditTransactionPopup(ExpandingPopup):
         layout.add_widget(when_row)
         layout.add_widget(category_btn)
         layout.add_widget(note_input_box)
+        if self.budget_btn is not None:
+            layout.add_widget(self.budget_btn)
         layout.add_widget(self.in_budget_row)
         layout.add_widget(self.advanced)
         layout.add_widget(btn_row)
@@ -143,6 +152,9 @@ class EditTransactionPopup(ExpandingPopup):
             "in_budget": self.in_budget_row.active,
             "timestamp": timestamp
         }
+        # Only written when it can be changed, so older transactions without one aren't touched otherwise #
+        if self.budget_btn is not None:
+            changes["budget"] = self.budget_btn.budget
 
         self.app.save_transactions(update_transaction(self.app.saved_amounts, index, changes))
         self.app.update_display()

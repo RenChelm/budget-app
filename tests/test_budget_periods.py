@@ -666,3 +666,99 @@ def test_transactions_not_in_the_budget_dont_change_what_carries_over():
 
     assert weeks[OCT_5]["carry_over"]["amount"] == 30.0
     assert weeks[OCT_12]["carried_in"] == 30.0
+
+
+## MONTHLY MAX (MONTHLY MODE'S OTHER CHOICE) ##
+
+def monthly_max_settings(amount=400.0, **kwargs):
+    return {
+        **make_settings(weekly_max_history=[{"from": datetime(2020, 1, 1), "amount": 100.0}], **kwargs),
+        "max_per": "month",
+        "monthly_max_history": [{"from": datetime(2020, 1, 1), "amount": amount}] if amount is not None else [],
+    }
+
+
+def test_monthly_max_is_the_months_budget_in_place_of_the_weekly_maxes():
+    transactions = [make_entry(150.0, datetime(2026, 10, 3)), make_entry(50.0, datetime(2026, 10, 9))]
+
+    period = history_periods(transactions, monthly_max_settings(), datetime(2026, 10, 10))[-1]
+
+    assert period["max_per"] == "month"
+    assert (period["monthly_max"], period["weekly_max"]) == (400.0, None)
+    assert (period["budget"], period["spent"], period["left"]) == (400.0, 200.0, 200.0)
+
+
+def test_with_a_monthly_max_each_weeks_left_is_whats_left_of_the_month():
+    transactions = [make_entry(150.0, datetime(2026, 10, 3)), make_entry(50.0, datetime(2026, 10, 9))]
+
+    weeks = history_periods(transactions, monthly_max_settings(), datetime(2026, 10, 10))[-1]["weeks"]
+
+    assert [week["budget"] for week in weeks] == [400.0, 250.0, 200.0, 200.0]
+    assert [week["left"] for week in weeks] == [250.0, 200.0, 200.0, 200.0]
+    assert all(week["month_budget"] == 400.0 and week["carried_in"] == 0 for week in weeks)
+
+
+def test_with_a_monthly_max_an_overspent_week_leaves_the_rest_of_the_month_over():
+    transactions = [make_entry(450.0, datetime(2026, 10, 3))]
+
+    weeks = history_periods(transactions, monthly_max_settings(), datetime(2026, 10, 10))[-1]["weeks"]
+
+    assert [week["left"] for week in weeks] == [-50.0, -50.0, -50.0, -50.0]
+
+
+def test_without_a_monthly_max_set_nothing_is_left_or_over():
+    period = history_periods([make_entry(5.0, datetime(2026, 10, 3))], monthly_max_settings(None), datetime(2026, 10, 10))[-1]
+
+    assert (period["budget"], period["left"]) == (None, None)
+    assert all(week["left"] is None and week["month_budget"] is None for week in period["weeks"])
+
+
+def test_last_months_leftover_is_added_to_the_whole_month_with_a_monthly_max():
+    settings = {
+        **monthly_max_settings(),
+        "carry_overs": [{"mode": "monthly", "start": datetime(2026, 9, 1), "end": datetime(2026, 10, 1), "over": False, "carried": True}],
+    }
+    transactions = [make_entry(300.0, datetime(2026, 9, 3)), make_entry(10.0, datetime(2026, 10, 3))]
+
+    period = history_periods(transactions, settings, datetime(2026, 10, 10))[-1]
+
+    assert (period["carried_in"], period["budget"], period["left"]) == (100.0, 500.0, 490.0)
+    assert period["weeks"][0]["budget"] == 500.0
+
+
+def test_a_month_ending_under_its_monthly_max_offers_to_carry_over():
+    transactions = [make_entry(300.0, datetime(2026, 9, 3))]
+
+    pending = pending_carry_over(transactions, monthly_max_settings(), datetime(2026, 10, 2))
+
+    assert pending is not None
+    assert pending[0]["carry_over"]["amount"] == 100.0
+
+
+def test_weekly_mode_ignores_a_monthly_max():
+    settings = {**monthly_max_settings(), "mode": "weekly"}
+
+    period = history_periods([], settings, datetime(2026, 10, 10))[-1]
+
+    assert period["max_per"] == "week"
+    assert period["monthly_max"] is None
+    assert all(week["weekly_max"] == 100.0 for week in period["weeks"])
+
+
+def test_every_week_of_a_monthly_mode_period_carries_the_months_left():
+    settings = make_settings(weekly_max_history=[{"from": datetime(2020, 1, 1), "amount": 50.0}])
+    transactions = [make_entry(230.0, datetime(2026, 10, 3))]
+
+    period = history_periods(transactions, settings, datetime(2026, 10, 10))[-1]
+
+    assert period["left"] == -30.0
+    assert [week["month_left"] for week in period["weeks"]] == [-30.0] * 4
+    assert period["weeks"][0]["left"] == -180.0     # The week's own is still there #
+
+
+def test_weekly_mode_weeks_have_no_months_left():
+    settings = make_settings(mode="weekly", weekly_max_history=[{"from": datetime(2020, 1, 1), "amount": 50.0}])
+
+    period = history_periods([], settings, datetime(2026, 10, 10))[-1]
+
+    assert all("month_left" not in week for week in period["weeks"])

@@ -243,7 +243,8 @@ def test_custom_color_button_sits_above_save(kivy_window, tmp_path):
     popup = CategoryEditPopup(ColorsApp(tmp_path), on_save=lambda *a: None)
 
     assert popup.custom_color_btn.text == "Custom Color"
-    assert popup.content.children[1] is popup.custom_color_btn
+    assert popup.content.children[1] is popup.colors
+    assert popup.colors.children[0] is popup.custom_color_btn     # Last of the color choices #
     assert popup.content.children[0].text == "Save"
 
 
@@ -257,7 +258,7 @@ def test_no_saved_colors_shows_just_the_defaults(kivy_window, tmp_path):
 def test_saved_colors_show_beneath_the_defaults(kivy_window, tmp_path):
     saved = [(0.1, 0.3, 0.35, 1), (0.95, 0.85, 0.7, 1)]
     popup = CategoryEditPopup(ColorsApp(tmp_path, saved), on_save=lambda *a: None)
-    children = list(reversed(popup.content.children))
+    children = list(reversed(popup.colors.children))
 
     assert saved_swatch_colors(popup) == saved
     assert children.index(popup.saved_scroll) == children.index(popup.custom_color_btn) - 1
@@ -313,7 +314,7 @@ def test_first_saved_color_adds_the_row_and_grows_the_popup(kivy_window, tmp_pat
     for _ in range(5):
         Clock.tick()
 
-    assert popup.saved_scroll.parent is popup.content
+    assert popup.saved_scroll.parent is popup.colors
     assert popup.height > height
     popup.dismiss(animation=False)
 

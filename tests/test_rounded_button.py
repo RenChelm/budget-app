@@ -56,3 +56,23 @@ def test_main_pages_four_buttons_are_rounded(tmp_path, kivy_window):
     assert all(isinstance(button, RoundedButton) for button in buttons)
     assert all(tuple(button.fill_color) == pytest.approx(MINT) for button in buttons)
     assert all(any(isinstance(i, RoundedRectangle) for i in button.canvas.before.children) for button in buttons)
+
+
+def test_has_no_border_unless_given_a_color(kivy_window):
+    button = RoundedButton(fill_color=MINT)
+
+    assert tuple(button.border_instruction.rgba) == (0, 0, 0, 0)
+
+
+def test_border_follows_the_button_inside_its_edges_and_darkens_with_it(kivy_window):
+    border = (0.2, 0.3, 0.25, 1)
+    button = RoundedButton(fill_color=MINT, border_color=border)
+    button.pos = (10, 20)
+    button.size = (100, 40)
+
+    inset = button.border_width / 2
+    assert button.border_rect == pytest.approx((10 + inset, 20 + inset, 100 - 2 * inset, 40 - 2 * inset))
+    assert tuple(button.border_instruction.rgba) == pytest.approx(border)
+
+    button.state = "down"
+    assert tuple(button.border_instruction.rgba) == pytest.approx((0.2 * PRESSED_SHADE, 0.3 * PRESSED_SHADE, 0.25 * PRESSED_SHADE, 1))

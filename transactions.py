@@ -1,5 +1,6 @@
 ## TRANSACTION LISTS (EACH CHANGE RETURNS A NEW LIST AND LEAVES THE OLD ONE AS IT WAS) ##
-# A transaction is {"amount", "timestamp", "category", "note", "retailer", "brand", "payment_method", "in_budget"}; older ones may lack the last four #
+# A transaction is {"amount", "timestamp", "category", "note", "retailer", "brand", "payment_method", "in_budget", "budget"}; #
+# older ones may lack the last five ("budget" is the name of the budget it belongs to, see budgets.py) #
 # Transactions are told apart by their place in the saved list #
 
 def in_budget(entry):
@@ -18,7 +19,7 @@ def delete_transaction(transactions, index):
     return [entry for i, entry in enumerate(transactions) if i != index]
 
 def rename_in_transactions(transactions, key, old, new):
-    # A retailer, brand or payment method (`key`) renamed in every transaction that used it #
+    # A retailer, brand, payment method or budget (`key`) renamed in every transaction that used it #
     return [{**entry, key: new} if entry.get(key) == old else entry for entry in transactions]
 
 def replace_category(transactions, old_name, category):
@@ -39,12 +40,16 @@ def refund_for(entry, amount):
 
 ## SORTING ##
 
-def sorted_transactions(transactions, start, end, sort_by, descending):
+def sorted_transactions(transactions, start, end, sort_by, descending, keep=None):
     # The (index, transaction) pairs from `start` up to `end`, by date or by amount (equal amounts by date) #
     # The index is the transaction's place in the full list, so a row can open the right one to edit #
+    # `keep`, if given, picks which transactions to list (the budget being shown's) #
     def key(pair):
         entry = pair[1]
         return (entry["amount"], entry["timestamp"]) if sort_by == "amount" else entry["timestamp"]
 
-    in_range = ((i, entry) for i, entry in enumerate(transactions) if start <= entry["timestamp"] < end)
+    in_range = (
+        (i, entry) for i, entry in enumerate(transactions)
+        if start <= entry["timestamp"] < end and (keep is None or keep(entry))
+    )
     return sorted(in_range, key=key, reverse=descending)
