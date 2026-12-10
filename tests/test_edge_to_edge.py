@@ -6,7 +6,6 @@ import pytest
 from kivy.clock import Clock
 from kivy.core.window import Window
 from kivy.uix.label import Label
-from kivy.uix.modalview import ModalView
 from kivy.uix.screenmanager import ScreenManager
 
 import main
@@ -283,14 +282,6 @@ def test_gesture_handle_sits_on_a_divider_thin_light_gray_bar(tmp_path, kivy_win
 
 ## POPUPS ##
 
-@pytest.fixture
-def close_popups(kivy_window):
-    yield
-    for widget in list(kivy_window.children):
-        if isinstance(widget, ModalView):
-            widget.dismiss(animation=False)
-
-
 def open_popup(height):
     popup = ExpandingPopup(title="Test", content=Label())
     popup.open(animation=False)
@@ -300,7 +291,7 @@ def open_popup(height):
     return popup
 
 
-def test_tall_popup_stays_below_the_status_bar(kivy_window, close_popups):
+def test_tall_popup_stays_below_the_status_bar(kivy_window):
     safe_area.top = 40
 
     popup = open_popup(kivy_window.height * 0.95)
@@ -308,7 +299,7 @@ def test_tall_popup_stays_below_the_status_bar(kivy_window, close_popups):
     assert popup.top <= kivy_window.height - 40
 
 
-def test_popup_stays_above_the_gesture_bar(kivy_window, close_popups):
+def test_popup_stays_above_the_gesture_bar(kivy_window):
     safe_area.bottom = 30
 
     popup = open_popup(kivy_window.height * 0.95)

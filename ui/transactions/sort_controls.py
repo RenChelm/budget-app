@@ -2,7 +2,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.graphics import Color, Line, Triangle
 from kivy.metrics import dp
 
-from ui.budget.budget_menu import TITLE_BORDER_COLOR, TOP_BAR_COLOR
+from ui.theme import SEAFOAM, SEAFOAM_BORDER
 from ui.buttons.rounded_button import RoundedButton
 from ui.common.card_menu import (
     CARD_PADDING, DIVIDER_HEIGHT, HEADER_HEIGHT, ROW_HEIGHT, ROW_SPACING, CardMenu, MenuRow, menu_divider, menu_header
@@ -23,7 +23,7 @@ SORT_BUTTON_SIZE = dp(40)
 
 class SortIconButton(RoundedButton):
     def __init__(self, **kwargs):
-        super().__init__(fill_color=TOP_BAR_COLOR, border_color=TITLE_BORDER_COLOR, **kwargs)
+        super().__init__(fill_color=SEAFOAM, border_color=SEAFOAM_BORDER, **kwargs)
 
         with self.canvas.after:
             Color(1, 1, 1, 1)

@@ -6,9 +6,9 @@ from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 from kivy.metrics import dp
 
-from ui.common.color_utils import contrast_color
+from ui.buttons.flat_button import show_color, wide_button
 from ui.identifiers.color_wheel_popup import ColorWheelPopup
-from ui.common.expanding_popup import ExpandingPopup
+from ui.common.expanding_popup import ExpandingPopup, form_layout
 from ui.inputs.text_box import TextBox
 
 PALETTE = [
@@ -32,7 +32,7 @@ SWATCH_SPACING = dp(4)
 MAX_SAVED_ROWS = 2          # Past this, the saved colors scroll so the popup stays on screen
 
 def _normalize(color):
-    return tuple(round(c, 2) for c in color [:4])
+    return tuple(round(c, 2) for c in color[:4])
 
 def _grid_height(count):
     rows = (count + SWATCH_COLUMNS - 1) // SWATCH_COLUMNS
@@ -50,16 +50,11 @@ class ColorChooser(BoxLayout):
         # A color picked from the wheel isn't in the palette, so it's kept as is rather than swapped for a default #
         # Retailers, brands, payment methods and budgets don't need a color, so nothing starts picked for them #
         if color:
-            self.selected_color = self._known_color(color) or tuple(color)
+            self.selected_color = self.known_color(color) or tuple(color)
         else:
             self.selected_color = None if color_optional else PALETTE[5]
 
-        self.add_widget(Label(
-            text="Select Color:",
-            size_hint_y=None,
-            height=dp(24),
-            color=(1, 1, 1, 1),
-        ))
+        self.add_widget(Label(text="Select Color:", size_hint_y=None, height=dp(24)))
 
         self.swatch_buttons = {}
         color_grid = GridLayout(cols=SWATCH_COLUMNS, size_hint_y=None, height=_grid_height(len(PALETTE)), spacing=SWATCH_SPACING)
@@ -72,13 +67,7 @@ class ColorChooser(BoxLayout):
         self.saved_scroll = ScrollView(size_hint_y=None, do_scroll_x=False)
         self.saved_scroll.add_widget(self.saved_grid)
 
-        self.custom_color_btn = Button(
-            text="Custom Color",
-            size_hint_y=None,
-            height=dp(40),
-            color=(1, 1, 1, 1)
-        )
-        self.custom_color_btn.bind(on_release=lambda x: self.open_color_wheel())
+        self.custom_color_btn = wide_button("Custom Color", self.open_color_wheel, color=None, height=dp(40))
         self.add_widget(self.custom_color_btn)
 
         self.show_saved_colors()
@@ -86,24 +75,15 @@ class ColorChooser(BoxLayout):
 
     @property
     def saved_colors(self):
-        return getattr(self.app, "saved_colors", [])
+        return self.app.saved_colors
 
     def known_color(self, color):
         # The palette or saved color matching `color`, or None #
         key = _normalize(color)
         return next((c for c in PALETTE + [tuple(c) for c in self.saved_colors] if _normalize(c) == key), None)
 
-    _known_color = known_color
-
     def _swatch(self, color):
-        btn = Button(
-            background_normal="",
-            background_color=color,
-            size_hint_y=None,
-            height=SWATCH_HEIGHT,
-            font_size=dp(18),
-            color=contrast_color(color)
-        )
+        btn = show_color(Button(size_hint_y=None, height=SWATCH_HEIGHT, font_size=dp(18)), color)
         btn.bind(on_release=lambda inst, c=color: self.select_color(c))
         self.swatch_buttons[color] = btn
         return btn
@@ -158,10 +138,8 @@ class CategoryEditPopup(ExpandingPopup):
     def __init__(self, app, on_save, existing_category=None, initial_name="", label="Category", color_optional=False, **kwargs):
         super().__init__(**kwargs)
         self.app = app
-        self.on_save_callback =  on_save
+        self.on_save_callback = on_save
         self.existing_category = existing_category
-
-        layout = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(8))
 
         self.name_input = TextBox(
             text=existing_category["name"] if existing_category else initial_name,
@@ -170,79 +148,15 @@ class CategoryEditPopup(ExpandingPopup):
             height=dp(40),
             hint_text=f"{label} name"
         )
-        layout.add_widget(self.name_input)
-
         self.colors = ColorChooser(
             app, color=existing_category["color"] if existing_category else None, color_optional=color_optional
         )
-        layout.add_widget(self.colors)
 
-        save_btn = Button(
-            text="Save",
-            size_hint_y=None,
-            height=dp(44),
-            background_normal="",
-            background_color=(0.51765, 0.878, 0.737, 1),
-            color=(0, 0, 0, 1)
+        self.fill(
+            f"Edit {label}" if existing_category else f"Add {label}",
+            form_layout(self.name_input, self.colors, wide_button("Save", self._save), spacing=dp(8)),
+            width=0.85
         )
-        save_btn.bind(on_release=lambda x: self._save())
-        layout.add_widget(save_btn)
-
-        self.form = layout
-
-        self.title = f"Edit {label}" if existing_category else f"Add {label}"
-        self.title_color = (1, 1, 1, 1)
-        self.content = layout
-        self.size_hint_x = 0.85
-        self.fit_to(layout)
-
-    ## THE COLOR CHOICES, AS THIS POPUP'S OWN ##
-
-    @property
-    def selected_color(self):
-        return self.colors.selected_color
-
-    @selected_color.setter
-    def selected_color(self, color):
-        self.colors.selected_color = color
-
-    @property
-    def swatch_buttons(self):
-        return self.colors.swatch_buttons
-
-    @property
-    def saved_grid(self):
-        return self.colors.saved_grid
-
-    @property
-    def saved_scroll(self):
-        return self.colors.saved_scroll
-
-    @property
-    def custom_color_btn(self):
-        return self.colors.custom_color_btn
-
-    @property
-    def saved_colors(self):
-        return self.colors.saved_colors
-
-    def _known_color(self, color):
-        return self.colors.known_color(color)
-
-    def _show_saved_colors(self):
-        self.colors.show_saved_colors()
-
-    def _open_color_wheel(self):
-        self.colors.open_color_wheel()
-
-    def _on_color_wheel_save(self, color):
-        self.colors.on_color_wheel_save(color)
-
-    def _select_color(self, color):
-        self.colors.select_color(color)
-
-    def _update_swatch_indicator(self):
-        self.colors.update_swatch_indicator()
 
     def _save(self):
         name = self.name_input.text.strip()

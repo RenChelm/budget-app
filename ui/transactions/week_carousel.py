@@ -27,7 +27,7 @@ class WeekTransactionsPage(BoxLayout):
         header = BoxLayout(size_hint_y=None, height=dp(34))
 
         self.prev_btn = self._make_arrow("left", carousel.load_previous, visible=number > 1)
-        self.title_label = Label(font_size=sp(15), bold=True, color=(1, 1, 1, 1))
+        self.title_label = Label(font_size=sp(15), bold=True)
         self.next_btn = self._make_arrow("right", carousel.load_next, visible=number < count)
 
         header.add_widget(self.prev_btn)
@@ -59,8 +59,7 @@ class WeekTransactionsPage(BoxLayout):
         self.empty_label = Label(
             size_hint=(1, None),
             height=dp(70),
-            pos_hint={"x": 0, "top": 1},
-            color=(1, 1, 1, 1)
+            pos_hint={"x": 0, "top": 1}
         )
 
         body.add_widget(self.rv)

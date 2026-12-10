@@ -6,6 +6,7 @@ from kivy.core.window import Window
 import main
 import ui.system.back_swipe as back_swipe
 from ui.system.back_swipe import filter_back_swipes
+from helpers import build_app
 
 
 def test_does_nothing_off_android(monkeypatch):
@@ -39,9 +40,7 @@ def test_app_start_filters_back_swipes(tmp_path, kivy_window, monkeypatch):
     calls = []
     monkeypatch.setattr(main, "filter_back_swipes", lambda: calls.append(True))
 
-    app = main.BudgetApp()
-    app._user_data_dir = str(tmp_path)
-    app.build()
+    app = build_app(tmp_path)
     app.on_start()
     Window.unbind(on_keyboard=app.on_back_key)
 

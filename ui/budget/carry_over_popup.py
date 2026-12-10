@@ -1,11 +1,12 @@
-from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.popup import Popup
 from kivy.metrics import dp
 
 from budget_periods import format_money
-from ui.common.color_utils import CONFIRM_COLOR
+from ui.buttons.flat_button import flat_button
+from ui.common.expanding_popup import button_row, form_layout
+from ui.common.layout import fill_text
+from ui.theme import GREEN
 
 ## ASKS WHETHER TO MOVE WHAT WAS LEFT (OR OVERSPENT) IN THE LAST WEEK/MONTH ONTO THE CURRENT ONE ##
 
@@ -31,32 +32,12 @@ class CarryOverPopup(Popup):
             weeks = len(current["weeks"])
             message += f" Each of its {weeks} weeks gets ${amount / weeks:.2f} {'less' if over else 'more'}."
 
-        layout = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(10))
-
-        self.message_label = Label(text=message, color=(1, 1, 1, 1), halign="center", valign="middle")
-        self.message_label.bind(size=lambda inst, val: setattr(inst, "text_size", inst.size))
-
-        self.no_btn = Button(text="No Thanks", color=(1, 1, 1, 1))
-        self.no_btn.bind(on_release=lambda x: self.answer(False))
-
-        self.add_btn = Button(
-            text=f"{'Subtract' if over else 'Add'} ${amount:.2f}",
-            background_normal="",
-            background_color=CONFIRM_COLOR,
-            color=(1, 1, 1, 1)
-        )
-        self.add_btn.bind(on_release=lambda x: self.answer(True))
-
-        btn_row = BoxLayout(size_hint=(1, None), height=dp(44), spacing=dp(10))
-        btn_row.add_widget(self.no_btn)
-        btn_row.add_widget(self.add_btn)
-
-        layout.add_widget(self.message_label)
-        layout.add_widget(btn_row)
+        self.message_label = fill_text(Label(text=message, halign="center", valign="middle"))
+        self.no_btn = flat_button("No Thanks", None, lambda: self.answer(False))
+        self.add_btn = flat_button(f"{'Subtract' if over else 'Add'} ${amount:.2f}", GREEN, lambda: self.answer(True))
 
         self.title = "Over Budget" if over else "Under Budget"
-        self.title_color = (1, 1, 1, 1)
-        self.content = layout
+        self.content = form_layout(self.message_label, button_row(self.no_btn, self.add_btn))
         self.size_hint = (0.8, None)
         self.height = dp(280)
 

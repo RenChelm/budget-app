@@ -6,12 +6,15 @@ from kivy.uix.widget import Widget
 from kivy.graphics import Color, Line, RoundedRectangle
 from kivy.metrics import dp, sp
 
+from ui.common.layout import fill_text
+from ui.theme import MINT, faded
+
 ## LOOK ##
 # A raised card a shade lighter than the background, with the app's seafoam for what's picked #
 # Shared by the budget menu (tap the title) and the sort menu (tap the sort icon) #
 
 CARD_COLOR = (0.15, 0.31, 0.225, 1)
-CARD_BORDER_COLOR = (0.51765, 0.878, 0.737, 0.25)       # Seafoam, faint #
+CARD_BORDER_COLOR = faded(MINT, 0.25)       # Faint #
 CARD_RADIUS = dp(14)
 CARD_WIDTH = dp(250)
 CARD_PADDING = dp(8)
@@ -20,9 +23,9 @@ SHADOW_LAYERS = 4
 ROW_HEIGHT = dp(44)
 ROW_SPACING = dp(2)
 ROW_RADIUS = dp(10)
-SELECTED_COLOR = (0.51765, 0.878, 0.737, 0.2)           # Seafoam tint behind what's picked #
+SELECTED_COLOR = faded(MINT, 0.2)           # Behind what's picked #
 PRESSED_COLOR = (1, 1, 1, 0.08)
-CHECK_COLOR = (0.51765, 0.878, 0.737, 1)
+CHECK_COLOR = MINT
 HEADER_COLOR = (1, 1, 1, 0.5)
 HEADER_HEIGHT = dp(18)
 DIVIDER_COLOR = (1, 1, 1, 0.12)
@@ -76,13 +79,12 @@ class MenuRow(ButtonBehavior, BoxLayout):
             text=text,
             font_size=sp(15),
             bold=selected,
-            color=(1, 1, 1, 1),
             halign="left",
             valign="middle",
             shorten=True,
             shorten_from="right"
         )
-        self.label.bind(size=lambda inst, val: setattr(inst, "text_size", inst.size))
+        fill_text(self.label)
 
         # Always there, so the text lines up whether or not it's checked #
         self.check = CheckMark(opacity=1 if selected else 0)
@@ -124,7 +126,7 @@ def menu_header(text):
         valign="middle",
         padding=[dp(12), 0]
     )
-    header.bind(size=lambda inst, val: setattr(inst, "text_size", inst.size))
+    fill_text(header)
     return header
 
 ## FAINT LINE BETWEEN GROUPS OF ROWS ##

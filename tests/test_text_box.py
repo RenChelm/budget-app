@@ -66,7 +66,9 @@ def test_text_boxes_that_open_the_keyboard_all_use_text_box(tmp_path, kivy_windo
     app = SimpleNamespace(
         saved_amounts=[{"amount": 5.0, "timestamp": datetime.now(), "category": None, "note": None}],
         budgets=[{"name": "Budget", "settings": {}}],
-        current_budget="Budget"
+        current_budget="Budget",
+        default_budget="Budget",
+        saved_names={"retailer": [], "brand": [], "payment_method": []}
     )
 
     assert issubclass(NumberInput, TextBox)
@@ -77,4 +79,4 @@ def test_text_boxes_that_open_the_keyboard_all_use_text_box(tmp_path, kivy_windo
     names_app = SimpleNamespace(saved_names={"retailer": [], "brand": []})
     for kind in ("retailer", "brand"):
         assert isinstance(NameSelectPopup(names_app, kind, on_select=print).search_input, TextBox)
-    assert isinstance(CategoryEditPopup(None, on_save=print, label="Retailer/Platform", color_optional=True).name_input, TextBox)
+    assert isinstance(CategoryEditPopup(SimpleNamespace(saved_colors=[]), on_save=print, label="Retailer/Platform", color_optional=True).name_input, TextBox)

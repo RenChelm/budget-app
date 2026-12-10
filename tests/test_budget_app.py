@@ -7,21 +7,14 @@ import pytest
 from kivy.app import App
 from kivy.clock import Clock
 from kivy.uix.button import Button
+from helpers import build_app, list_hints, listed, make_entry, row_button
 
 
 @pytest.fixture
 def app(tmp_path, kivy_window):
-    from main import BudgetApp
-
-    instance = BudgetApp()
-    instance._user_data_dir = str(tmp_path)
-    instance.build()
+    instance = build_app(tmp_path)
     App._running_app = instance
     return instance
-
-
-def make_entry(amount, timestamp, category=None, note=None):
-    return {"amount": amount, "timestamp": timestamp, "category": category, "note": note}
 
 
 def current_page(app):
@@ -31,15 +24,11 @@ def current_page(app):
 ## PERSISTENCE ON STARTUP ##
 
 def test_build_loads_persisted_transactions(tmp_path, kivy_window):
-    from main import BudgetApp
-
     (tmp_path / "transactions.json").write_text(json.dumps([
         {"amount": 9.99, "timestamp": "2026-07-01T12:00:00", "category": None, "note": None}
     ]))
 
-    instance = BudgetApp()
-    instance._user_data_dir = str(tmp_path)
-    instance.build()
+    instance = build_app(tmp_path)
 
     assert len(instance.saved_amounts) == 1
     assert isinstance(instance.saved_amounts[0]["timestamp"], datetime)
@@ -47,13 +36,9 @@ def test_build_loads_persisted_transactions(tmp_path, kivy_window):
 
 
 def test_build_handles_corrupt_transactions_json(tmp_path, kivy_window):
-    from main import BudgetApp
-
     (tmp_path / "transactions.json").write_text("{not valid json")
 
-    instance = BudgetApp()
-    instance._user_data_dir = str(tmp_path)
-    instance.build()  # should not raise
+    instance = build_app(tmp_path)  # should not raise
 
     assert instance.saved_amounts == []
 
@@ -65,11 +50,7 @@ def test_keyboard_keeps_the_text_box_being_typed_in_visible(app):
 
 
 def test_build_handles_missing_files(tmp_path, kivy_window):
-    from main import BudgetApp
-
-    instance = BudgetApp()
-    instance._user_data_dir = str(tmp_path)
-    instance.build()  # should not raise
+    instance = build_app(tmp_path)  # should not raise
 
     assert instance.saved_amounts == []
     assert instance.saved_categories == []
@@ -78,27 +59,19 @@ def test_build_handles_missing_files(tmp_path, kivy_window):
 
 
 def test_build_loads_saved_custom_colors(tmp_path, kivy_window):
-    from main import BudgetApp
-
     (tmp_path / "colors.json").write_text(json.dumps([[0.8, 0.4, 0.4, 1]]))
 
-    instance = BudgetApp()
-    instance._user_data_dir = str(tmp_path)
-    instance.build()
+    instance = build_app(tmp_path)
 
     assert instance.saved_colors == [[0.8, 0.4, 0.4, 1]]
     assert instance.colors_file == str(tmp_path / "colors.json")
 
 
 def test_build_loads_saved_retailers_and_brands(tmp_path, kivy_window):
-    from main import BudgetApp
-
     (tmp_path / "retailers.json").write_text(json.dumps([{"name": "Target", "color": [0.9, 0.3, 0.3, 1]}, {"name": "Walmart", "color": None}]))
     (tmp_path / "brands.json").write_text("{not valid json")
 
-    instance = BudgetApp()
-    instance._user_data_dir = str(tmp_path)
-    instance.build()
+    instance = build_app(tmp_path)
 
     assert instance.saved_names == {
         "retailer": [{"name": "Target", "color": [0.9, 0.3, 0.3, 1]}, {"name": "Walmart", "color": None}],
@@ -113,40 +86,28 @@ def test_build_loads_saved_retailers_and_brands(tmp_path, kivy_window):
 
 
 def test_build_loads_saved_payment_methods(tmp_path, kivy_window):
-    from main import BudgetApp
-
     (tmp_path / "payment_methods.json").write_text(json.dumps([{"name": "Cash", "color": None}, {"name": "Visa", "color": [0.3, 0.6, 0.9, 1]}]))
 
-    instance = BudgetApp()
-    instance._user_data_dir = str(tmp_path)
-    instance.build()
+    instance = build_app(tmp_path)
 
     assert instance.saved_names["payment_method"] == [{"name": "Cash", "color": None}, {"name": "Visa", "color": [0.3, 0.6, 0.9, 1]}]
 
 
 def test_build_loads_older_lists_of_plain_names_as_names_with_no_color(tmp_path, kivy_window):
-    from main import BudgetApp
-
     (tmp_path / "brands.json").write_text(json.dumps(["Lay's", "Nike"]))
 
-    instance = BudgetApp()
-    instance._user_data_dir = str(tmp_path)
-    instance.build()
+    instance = build_app(tmp_path)
 
     assert instance.saved_names["brand"] == [{"name": "Lay's", "color": None}, {"name": "Nike", "color": None}]
 
 
 def test_build_loads_older_transactions_without_retailer_or_brand(tmp_path, kivy_window):
-    from main import BudgetApp
-
     (tmp_path / "transactions.json").write_text(json.dumps([
         {"amount": 9.99, "timestamp": "2026-07-01T12:00:00", "category": None, "note": None},
         {"amount": 4.29, "timestamp": "2026-07-02T12:00:00", "category": None, "note": None, "retailer": "Walmart", "brand": "Lay's"}
     ]))
 
-    instance = BudgetApp()
-    instance._user_data_dir = str(tmp_path)
-    instance.build()
+    instance = build_app(tmp_path)
 
     assert [entry.get("retailer") for entry in instance.saved_amounts] == [None, "Walmart"]
     assert [entry.get("brand") for entry in instance.saved_amounts] == [None, "Lay's"]
@@ -233,6 +194,49 @@ def test_select_category_updates_button_and_state(app):
     popup.dismiss.assert_called_once()
 
 
+@pytest.mark.parametrize("editing", [False, True])
+def test_renaming_the_picked_category_saves_the_transaction_with_its_new_name(app, editing):
+    from ui.identifiers.category_select_popup import CategorySelectPopup
+    from ui.transactions.add_transaction_popup import AddTransactionPopup
+    from ui.transactions.edit_transaction_popup import EditTransactionPopup
+
+    gas, fuel = {"name": "Gas", "color": [0.9, 0.3, 0.3, 1]}, {"name": "Fuel", "color": [0, 0, 1, 1]}
+    app.save_categories([gas])
+    btn = Button()
+    if editing:
+        app.save_transactions([make_entry(5.0, datetime(2026, 7, 1), gas)])
+        popup = EditTransactionPopup(app, 0)
+    else:
+        popup = AddTransactionPopup(app)
+        popup.amount_input_box.text = "5"
+        app.selected_category = gas
+
+    CategorySelectPopup(app, btn)._on_edit_save(fuel, gas)
+    popup.save()
+
+    assert btn.text == "Fuel" and list(btn.background_color) == [0, 0, 1, 1]
+    assert [entry["category"] for entry in app.saved_amounts] == [fuel]
+
+
+def test_a_category_can_be_edited_before_any_transaction_popup_was_opened(app):
+    from ui.identifiers.category_select_popup import CategorySelectPopup
+
+    gas, fuel = {"name": "Gas", "color": [0.9, 0.3, 0.3, 1]}, {"name": "Fuel", "color": [0, 0, 1, 1]}
+    app.save_categories([gas])
+
+    CategorySelectPopup(app)._on_edit_save(fuel, gas)
+
+    assert app.saved_categories == [fuel]
+
+
+def test_negative_amounts_put_the_minus_before_the_dollar_sign():
+    from ui.main_page import info_panel_text
+    from ui.transactions.entry_row import row_data
+
+    assert row_data(0, make_entry(-5.0, datetime(2026, 7, 1)))["amount_text"] == "-$5.00"
+    assert info_panel_text({"spent": -5.0, "left": None, "carried_in": 0, "count": 1})[0] == "Spent: -$5.00"
+
+
 def test_select_category_without_button_still_dismisses(app):
     popup = MagicMock()
     category = {"name": "Food", "color": [1, 0.6, 0.2, 1]}
@@ -309,17 +313,17 @@ def test_the_sort_controls_are_just_the_arrows_icon(app):
 
 
 def test_the_sort_icon_is_a_rounded_button_like_the_title(app, kivy_window):
-    from ui.budget.budget_menu import TITLE_BORDER_COLOR, TOP_BAR_COLOR
+    from ui.theme import SEAFOAM, SEAFOAM_BORDER
     from ui.buttons.rounded_button import PRESSED_SHADE
     from ui.transactions.sort_controls import SortControls
 
     controls = next(w for w in app.screen_manager.walk() if isinstance(w, SortControls))
-    assert tuple(controls.fill_color) == pytest.approx(TOP_BAR_COLOR)
-    assert tuple(controls.border_color) == pytest.approx(TITLE_BORDER_COLOR)
+    assert tuple(controls.fill_color) == pytest.approx(SEAFOAM)
+    assert tuple(controls.border_color) == pytest.approx(SEAFOAM_BORDER)
     assert controls.width == controls.height == app.title_label.height
 
     controls.state = "down"
-    assert controls.fill_instruction.rgba[0] == pytest.approx(TOP_BAR_COLOR[0] * PRESSED_SHADE)
+    assert controls.fill_instruction.rgba[0] == pytest.approx(SEAFOAM[0] * PRESSED_SHADE)
     controls.state = "normal"
 
 
@@ -442,18 +446,18 @@ def test_top_bar_has_menu_button(app):
 
 
 def test_the_menu_button_is_a_rounded_button_like_the_title(app):
-    from ui.budget.budget_menu import TITLE_BORDER_COLOR, TOP_BAR_COLOR
+    from ui.theme import SEAFOAM, SEAFOAM_BORDER
     from ui.buttons.menu_button import MenuButton
     from ui.buttons.rounded_button import PRESSED_SHADE
 
     button = next(w for w in _root_widget(app).walk() if isinstance(w, MenuButton))
-    assert tuple(button.fill_color) == pytest.approx(TOP_BAR_COLOR)
-    assert tuple(button.border_color) == pytest.approx(TITLE_BORDER_COLOR)
+    assert tuple(button.fill_color) == pytest.approx(SEAFOAM)
+    assert tuple(button.border_color) == pytest.approx(SEAFOAM_BORDER)
     assert button.width == button.height == app.title_label.height
     assert button.text == ""
 
     button.state = "down"
-    assert button.fill_instruction.rgba[0] == pytest.approx(TOP_BAR_COLOR[0] * PRESSED_SHADE)
+    assert button.fill_instruction.rgba[0] == pytest.approx(SEAFOAM[0] * PRESSED_SHADE)
     button.state = "normal"
 
 
@@ -473,13 +477,9 @@ def test_budget_defaults_to_calendar_months_without_max(app):
 
 
 def test_update_budget_persists_and_reloads(app, tmp_path):
-    from main import BudgetApp
-
     app.update_budget({"start_day": 15}, 150.0, now=datetime(2026, 10, 22))
 
-    reloaded = BudgetApp()
-    reloaded._user_data_dir = str(tmp_path)
-    reloaded.build()
+    reloaded = build_app(tmp_path)
 
     assert reloaded.budget_settings == {
         "mode": "monthly",
@@ -494,13 +494,9 @@ def test_update_budget_persists_and_reloads(app, tmp_path):
 
 
 def test_update_budget_persists_weekly_mode(app, tmp_path):
-    from main import BudgetApp
-
     app.update_budget({"mode": "weekly", "start_weekday": 6}, 150.0, now=datetime(2026, 10, 29))
 
-    reloaded = BudgetApp()
-    reloaded._user_data_dir = str(tmp_path)
-    reloaded.build()
+    reloaded = build_app(tmp_path)
 
     assert reloaded.budget_settings["mode"] == "weekly"
     assert reloaded.budget_settings["start_weekday"] == 6
@@ -532,13 +528,9 @@ def test_update_budget_keeps_previous_periods_max(app):
 
 
 def test_build_handles_corrupt_budget_json(tmp_path, kivy_window):
-    from main import BudgetApp
-
     (tmp_path / "budget.json").write_text("{not valid json")
 
-    instance = BudgetApp()
-    instance._user_data_dir = str(tmp_path)
-    instance.build()  # should not raise
+    instance = build_app(tmp_path)  # should not raise
 
     assert instance.budget_settings == {
         "mode": "monthly",
@@ -553,15 +545,11 @@ def test_build_handles_corrupt_budget_json(tmp_path, kivy_window):
 
 
 def test_budget_saved_before_weekly_mode_loads_as_monthly(tmp_path, kivy_window):
-    from main import BudgetApp
-
     (tmp_path / "budget.json").write_text(json.dumps({
         "start_day": 15, "weekly_max_history": [{"from": "2026-10-15 00:00:00", "amount": 150.0}]
     }))
 
-    instance = BudgetApp()
-    instance._user_data_dir = str(tmp_path)
-    instance.build()
+    instance = build_app(tmp_path)
 
     assert instance.budget_settings["mode"] == "monthly"
     assert instance.budget_settings["start_day"] == 15
@@ -773,7 +761,7 @@ def test_saving_a_transaction_shows_the_week_it_landed_in(app):
 
     popup = AddTransactionPopup(app, day=first.start.date())
     popup.amount_input_box.text = "8"
-    popup.save_text()
+    popup.save()
 
     assert app.week_carousel.index == 0
     assert [row["amount_text"] for row in first.rv.data] == ["$8.00"]
@@ -808,13 +796,9 @@ def test_week_arrows_hide_only_at_the_ends_of_a_five_week_period(app):
 
 
 def test_update_budget_persists_long_week_max(app, tmp_path):
-    from main import BudgetApp
-
     app.update_budget({"start_day": 1}, 150.0, 200.0, now=datetime(2026, 10, 22))
 
-    reloaded = BudgetApp()
-    reloaded._user_data_dir = str(tmp_path)
-    reloaded.build()
+    reloaded = build_app(tmp_path)
 
     assert reloaded.budget_settings["long_week_max_history"] == [{"from": datetime(2026, 10, 1), "amount": 200.0}]
 
@@ -857,7 +841,7 @@ def _spend_last_week(app, amount):
 def _week(app, start):
     from budget_periods import week_summary
 
-    return week_summary(app.saved_amounts, app.budget_settings, start, datetime.now())
+    return week_summary(app.history_periods(datetime.now(), since=start), start)
 
 
 def test_check_carry_over_asks_about_last_week_once(app, opened_carry_over_popups):
@@ -899,16 +883,12 @@ def test_check_carry_over_does_nothing_when_last_week_was_on_budget(app, opened_
 
 
 def test_adding_carry_over_raises_this_weeks_budget_and_persists(app, tmp_path):
-    from main import BudgetApp
-
     last_start = _spend_last_week(app, 60.0)
     app.set_carry_over(_week(app, last_start), True)
 
     assert app.left_label.text == "Left:\n$140.00\n($40.00 added)"
 
-    reloaded = BudgetApp()
-    reloaded._user_data_dir = str(tmp_path)
-    reloaded.build()
+    reloaded = build_app(tmp_path)
 
     assert reloaded.budget_settings["carry_overs"] == [
         {"mode": "weekly", "start": last_start, "end": last_start + timedelta(weeks=1), "over": False, "carried": True}
@@ -1002,13 +982,13 @@ def _summary(spent=0.0, left=None, carried_in=0, count=0):
     (_summary(10.0, 60.0, carried_in=-30.0, count=1), ("Spent: $10.00", "Left:\n$60.00\n($30.00 subtracted)", "Transactions: 1")),
 ])
 def test_info_panel_text(week, expected):
-    from main import info_panel_text
+    from ui.main_page import info_panel_text
 
     assert info_panel_text(week) == expected
 
 
 def test_spent_and_transactions_rise_and_lower_with_the_text_between_them(shown):
-    from main import INFO_GAP
+    from ui.main_page import INFO_GAP
 
     app = shown
     spent, left, trans = app.spent_label, app.left_label, app.trans_label
@@ -1066,11 +1046,7 @@ def opened_name_popups(monkeypatch):
 
 
 def _build(tmp_path):
-    from main import BudgetApp
-
-    instance = BudgetApp()
-    instance._user_data_dir = str(tmp_path)
-    instance.build()
+    instance = build_app(tmp_path)
     App._running_app = instance
     return instance
 
@@ -1218,7 +1194,7 @@ def test_add_popup_saves_new_transactions_in_the_budget_shown(app):
     popup = AddTransactionPopup(app)
     assert popup.budget_btn is None     # Only one budget, nothing to pick #
     popup.amount_input_box.text = "4"
-    popup.save_text()
+    popup.save()
 
     assert app.saved_amounts[0]["budget"] == "Budget"
 
@@ -1232,7 +1208,7 @@ def test_add_popup_can_put_a_transaction_in_another_budget(app):
 
     popup.budget_btn.set_budget("Budget")
     popup.amount_input_box.text = "4"
-    popup.save_text()
+    popup.save()
 
     assert app.saved_amounts[0]["budget"] == "Budget"
     assert current_page(app).rv.data == []      # Still showing Trip #
@@ -1249,7 +1225,9 @@ def test_edit_popup_moves_a_transaction_to_another_budget(app):
     assert popup.budget_btn.text == "Budget: Budget"     # Older transactions belong to the first budget #
 
     popup.budget_btn.set_budget("Trip")
-    popup.save_edit(0, "5", "")
+    popup.amount_input_box.text = "5"
+    popup.note_input_box.text = ""
+    popup.save()
 
     assert app.saved_amounts[0]["budget"] == "Trip"
     assert current_page(app).rv.data == []
@@ -1286,7 +1264,7 @@ def test_info_panel_shows_whats_left_of_the_month_with_a_monthly_max(app):
     ({**_summary(0.0, 200.0), "month_budget": 500.0, "month_left": -20.0}, "Month over by:\n$20.00"),
 ])
 def test_info_panel_text_with_a_monthly_max(week, expected):
-    from main import info_panel_text
+    from ui.main_page import info_panel_text
 
     assert info_panel_text(week)[1] == expected
 
@@ -1300,7 +1278,7 @@ def test_info_panel_text_with_a_monthly_max(week, expected):
     ({**_summary(), "month_left": None}, "No weekly max set"),
 ])
 def test_info_panel_text_adds_the_months_left_or_over_under_the_weeks(week, expected):
-    from main import info_panel_text
+    from ui.main_page import info_panel_text
 
     assert info_panel_text(week)[1] == expected
 
@@ -1358,7 +1336,8 @@ def _menu_options(app):
 
 
 def test_tapping_the_title_lists_every_budget_with_its_color_and_the_one_shown_checked(shown):
-    from ui.budget.budget_menu import SELECTED_COLOR, ColorDot
+    from ui.budget.budget_menu import ColorDot
+    from ui.common.card_menu import SELECTED_COLOR
 
     app = shown
     app.create_budget("Trip", [0.3, 0.6, 0.9, 1])
@@ -1457,33 +1436,37 @@ def test_the_budget_menu_is_rebuilt_with_renamed_and_new_budgets(shown):
 def test_tapping_the_title_while_its_menu_is_still_closing_does_nothing(shown):
     app = shown
     app.title_label.open_menu()
-    app.title_label.menu.dismiss()      # Fades out, then leaves the screen #
+    menu = app.title_label.menu
+    menu.dismiss()      # Fades out, then leaves the screen #
+    all_row = menu.all_row
 
-    app.title_label.open_menu()     # Would raise if it tried to open twice #
+    app.title_label.open_menu()
+
+    assert menu.all_row is all_row      # Filled again whenever it opens #
 
 
 def test_the_title_is_a_rounded_button_the_top_bars_color_with_a_darker_border(app):
-    from ui.budget.budget_menu import TITLE_BORDER_COLOR, TOP_BAR_COLOR
+    from ui.theme import SEAFOAM, SEAFOAM_BORDER
     from ui.buttons.rounded_button import RoundedButton
 
     title = app.title_label
     assert isinstance(title, RoundedButton)
-    assert tuple(title.fill_instruction.rgba) == pytest.approx(TOP_BAR_COLOR)
-    assert tuple(title.border_instruction.rgba) == pytest.approx(TITLE_BORDER_COLOR)
-    assert all(border < fill for border, fill in zip(TITLE_BORDER_COLOR[:3], TOP_BAR_COLOR[:3]))
+    assert tuple(title.fill_instruction.rgba) == pytest.approx(SEAFOAM)
+    assert tuple(title.border_instruction.rgba) == pytest.approx(SEAFOAM_BORDER)
+    assert all(border < fill for border, fill in zip(SEAFOAM_BORDER[:3], SEAFOAM[:3]))
 
 
 def test_the_title_darkens_while_pressed(app):
-    from ui.budget.budget_menu import TITLE_BORDER_COLOR, TOP_BAR_COLOR
+    from ui.theme import SEAFOAM, SEAFOAM_BORDER
     from ui.buttons.rounded_button import PRESSED_SHADE
 
     title = app.title_label
     title.state = "down"
-    assert tuple(title.fill_instruction.rgba[:3]) == pytest.approx(tuple(c * PRESSED_SHADE for c in TOP_BAR_COLOR[:3]))
-    assert tuple(title.border_instruction.rgba[:3]) == pytest.approx(tuple(c * PRESSED_SHADE for c in TITLE_BORDER_COLOR[:3]))
+    assert tuple(title.fill_instruction.rgba[:3]) == pytest.approx(tuple(c * PRESSED_SHADE for c in SEAFOAM[:3]))
+    assert tuple(title.border_instruction.rgba[:3]) == pytest.approx(tuple(c * PRESSED_SHADE for c in SEAFOAM_BORDER[:3]))
 
     title.state = "normal"
-    assert tuple(title.fill_instruction.rgba) == pytest.approx(TOP_BAR_COLOR)
+    assert tuple(title.fill_instruction.rgba) == pytest.approx(SEAFOAM)
 
 
 def test_the_title_hugs_its_name_and_cuts_long_names_short(app):
@@ -1541,10 +1524,6 @@ def opened(monkeypatch):
     return shown
 
 
-def _list_names(popup):
-    return [row.children[-1].text for row in reversed(popup.list_layout.children) if hasattr(row, "children") and row.children]
-
-
 def test_budget_button_opens_the_budget_list(app, opened):
     from ui.budget.budget_list_popup import BudgetListPopup
 
@@ -1555,7 +1534,7 @@ def test_budget_button_opens_the_budget_list(app, opened):
     popup = opened[-1]
     assert isinstance(popup, BudgetListPopup)
     assert popup.title == "Manage Budgets"
-    assert _list_names(popup) == ["Budget", "Trip"]
+    assert listed(popup) == ["Budget", "Trip"]
     assert popup.new_btn.text == "New Budget"
     assert popup.clear_btn is None
 
@@ -1567,11 +1546,11 @@ def test_budget_list_searches_like_the_other_lists(app):
         app.create_budget(name, show=False)
     popup = BudgetListPopup(app)
 
-    assert _list_names(popup) == ["Budget", "Gifts", "Groceries", "Trip"]
+    assert listed(popup) == ["Budget", "Gifts", "Groceries", "Trip"]
     popup.search_input.text = "g"
-    assert _list_names(popup) == ["Budget", "Gifts", "Groceries"]
+    assert listed(popup) == ["Budget", "Gifts", "Groceries"]
     popup.search_input.text = "zzz"
-    assert popup.list_layout.children[0].text == "No matches"
+    assert list_hints(popup) == ["No matches"]
 
 
 def test_new_budget_starts_with_the_search_and_stays_in_the_list(app, opened):
@@ -1592,7 +1571,7 @@ def test_new_budget_starts_with_the_search_and_stays_in_the_list(app, opened):
     assert app.budgets[1]["settings"]["weekly_max_history"] == []
     assert app.current_budget == "Budget"         # Adding doesn't switch #
     assert popup.search_input.text == ""
-    assert _list_names(popup) == ["Budget", "Trip"]
+    assert listed(popup) == ["Budget", "Trip"]
 
 
 def test_a_new_budget_needs_a_name_not_already_used_in_its_popup(app, opened):
@@ -1647,7 +1626,7 @@ def test_editing_a_budget_renames_and_recolors_it_and_its_transactions(app, open
     assert [budget["name"] for budget in app.budgets] == ["Budget", "Vacation"]
     assert app.budgets[1]["color"] == [0.9, 0.3, 0.3, 1]
     assert [entry.get("budget") for entry in app.saved_amounts] == ["Budget", "Vacation"]
-    assert _list_names(popup) == ["Budget", "Vacation"]
+    assert listed(popup) == ["Budget", "Vacation"]
 
 
 def test_renaming_a_budget_onto_another_merges_them(app, opened):
@@ -1712,17 +1691,6 @@ def test_removing_the_budget_being_shown_switches_to_another(app):
     assert app.title_label.text == "Transactions"
 
 
-def test_the_last_budget_cant_be_removed(app):
-    from ui.budget.budget_list_popup import BudgetListPopup
-
-    errors = []
-    app.show_error = errors.append
-    BudgetListPopup(app)._delete("Budget")
-
-    assert errors == ["You need at least one budget."]
-    assert len(app.budgets) == 1
-
-
 def test_budget_colors_are_saved(app, tmp_path):
     app.create_budget("Trip", [0.3, 0.6, 0.9, 1], show=False)
 
@@ -1768,24 +1736,22 @@ def test_transaction_budget_button_follows_a_rename_and_falls_back_after_a_remov
 
 def test_deleting_a_budget_asks_before_removing_it(app, opened):
     from ui.budget.budget_list_popup import BudgetListPopup
-    from ui.common.confirm_popup import DANGER_COLOR
+    from ui.theme import RED
 
     app.create_budget("Trip", show=False)
     popup = BudgetListPopup(app)
-    row = next(r for r in popup.list_layout.children if r.children[-1].text == "Trip")
-    delete_btn = next(w for w in row.children if w.text == "X")
-    delete_btn.dispatch("on_release")
+    row_button(popup, "Trip", "X").dispatch("on_release")
 
     confirm = opened[-1]
     assert confirm.title == "Delete Budget"
     assert confirm.message_label.text == "Delete the Trip budget?\n\nIts transactions will still show in All Budgets."
     assert confirm.confirm_btn.text == "Delete"
-    assert tuple(confirm.confirm_btn.background_color) == DANGER_COLOR
+    assert tuple(confirm.confirm_btn.background_color) == RED
     assert [budget["name"] for budget in app.budgets] == ["Budget", "Trip"]     # Not yet #
 
     confirm.confirm_btn.dispatch("on_release")
     assert [budget["name"] for budget in app.budgets] == ["Budget"]
-    assert _list_names(popup) == ["Budget"]
+    assert listed(popup) == ["Budget"]
 
 
 def test_cancelling_keeps_the_budget(app, opened):
@@ -1807,6 +1773,7 @@ def test_the_last_budget_says_so_without_asking(app, opened):
     BudgetListPopup(app)._delete("Budget")
 
     assert errors == ["You need at least one budget."]
+    assert len(app.budgets) == 1
     assert not any(isinstance(popup, ConfirmPopup) for popup in opened)
 
 
@@ -2010,7 +1977,8 @@ def test_possessive():
 
 
 def test_history_title_names_the_budget_with_the_same_rounded_button(app):
-    from ui.budget.budget_menu import TITLE_BORDER_COLOR, TOP_BAR_COLOR, BudgetTitle
+    from ui.budget.budget_menu import BudgetTitle
+    from ui.theme import SEAFOAM, SEAFOAM_BORDER
 
     app.create_budget("Weekend Trip")
     app.open_history()
@@ -2019,8 +1987,8 @@ def test_history_title_names_the_budget_with_the_same_rounded_button(app):
     assert isinstance(screen.budget_btn, BudgetTitle)
     assert screen.budget_btn.text == "Weekend Trip's"
     assert screen.history_label.text == "History"
-    assert tuple(screen.budget_btn.fill_instruction.rgba) == pytest.approx(TOP_BAR_COLOR)
-    assert tuple(screen.budget_btn.border_instruction.rgba) == pytest.approx(TITLE_BORDER_COLOR)
+    assert tuple(screen.budget_btn.fill_instruction.rgba) == pytest.approx(SEAFOAM)
+    assert tuple(screen.budget_btn.border_instruction.rgba) == pytest.approx(SEAFOAM_BORDER)
     assert list(reversed(screen.title_row.children))[1] is screen.history_label     # Button, then "History" #
 
 
@@ -2091,7 +2059,41 @@ def test_history_title_row_fits_between_the_back_button_and_the_edge(shown):
         Clock.tick()
     screen = app.history_screen
 
-    assert screen.budget_btn.width < screen.budget_btn.max_width or screen.budget_btn.text_size[0] > 0
+    assert screen.budget_btn.width <= screen.budget_btn.max_width
     assert screen.title_row.x > screen.back_btn.right
     assert screen.title_row.right < screen.width
     assert screen.title_row.center_x == pytest.approx(screen.width / 2, abs=1)
+
+
+## NOTHING DONE TWICE ##
+
+@pytest.mark.parametrize("new, color", [(True, None), (False, None), (False, [0.3, 0.6, 0.9, 1])])
+def test_saving_the_budget_popup_writes_the_budgets_once(app, monkeypatch, new, color):
+    from ui.budget.budget_popup import BudgetPopup
+
+    popup = BudgetPopup(app, new=new, initial_name="Trip")
+    popup.max_input_box.text = "75"
+    popup.colors.selected_color = color
+    writes = []
+    monkeypatch.setattr("storage.write_json", lambda path, data: writes.append(path))
+
+    popup.save_budget()
+
+    assert writes == [app.budget_file]
+    assert app.budgets[-1]["name"] == ("Trip" if new else "Budget")
+    assert app.budgets[-1]["color"] == color
+    assert app.budgets[-1]["settings"]["weekly_max_history"][0]["amount"] == 75.0
+
+
+def test_a_week_opened_from_history_is_only_refreshed_while_its_showing(app, monkeypatch):
+    start, end = app.week_carousel.period
+    app.open_week(start, end, 0)
+    refreshed = []
+    monkeypatch.setattr(app.week_screen.carousel, "refresh", refreshed.append)
+
+    app.update_display()
+    assert len(refreshed) == 1
+
+    app.show_history()
+    app.update_display()
+    assert len(refreshed) == 1

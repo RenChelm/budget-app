@@ -3,9 +3,9 @@ import time
 import pytest
 
 from kivy.clock import Clock
-from kivy.uix.modalview import ModalView
 
 import main
+import ui.main_page as main_page
 import ui.identifiers.identifiers_popup as identifiers_popup
 from ui.identifiers.identifiers_popup import IdentifiersPopup
 from ui.buttons.rounded_button import RoundedButton
@@ -15,14 +15,6 @@ class FakeApp:
     def __init__(self):
         self.saved_categories = []
         self.saved_names = {"retailer": [], "brand": []}
-
-
-@pytest.fixture(autouse=True)
-def close_popups(kivy_window):
-    yield
-    for widget in list(kivy_window.children):
-        if isinstance(widget, ModalView):
-            widget.dismiss(animation=False)
 
 
 @pytest.fixture
@@ -98,7 +90,7 @@ def test_choosing_closes_it_so_closing_the_list_goes_back_to_the_main_page(kivy_
     assert popup not in kivy_window.children
 
 
-def test_fits_its_three_buttons(kivy_window):
+def test_fits_its_four_buttons(kivy_window):
     popup = opened_identifiers_popup(FakeApp())
 
     assert popup.height < kivy_window.height / 2
@@ -108,7 +100,7 @@ def test_fits_its_three_buttons(kivy_window):
 
 def test_main_page_identifiers_button_opens_it(tmp_path, kivy_window, monkeypatch):
     opened = []
-    monkeypatch.setattr(main, "IdentifiersPopup", lambda app: type("Stub", (), {"open": lambda self: opened.append(app)})())
+    monkeypatch.setattr(main_page, "IdentifiersPopup", lambda app: type("Stub", (), {"open": lambda self: opened.append(app)})())
     app = main.BudgetApp()
     app._user_data_dir = str(tmp_path)
     root = app.build()

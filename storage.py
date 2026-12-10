@@ -1,7 +1,10 @@
 import json
+import math
 import os
+import shutil
 from datetime import datetime
 
+from budget_periods import history_periods, period_bounds
 from budgets import DEFAULT_BUDGET_NAME, budget_of, for_budget, replace_settings, settings_for
 
 ## READING AND WRITING THE APP'S JSON FILES ##
@@ -22,53 +25,179 @@ DEFAULT_BUDGET_SETTINGS = {
     "carry_overs": []
 }
 
+def _backup_path(path):
+    # The first free name beside the file, so an earlier backup is never written over #
+    number = 1
+    while os.path.exists(f"{path}.{number}.bak"):
+        number += 1
+    return f"{path}.{number}.bak"
+
 def read_json(path):
     # The file's contents, or None when it's missing, empty or not valid JSON #
+    # One that isn't valid is renamed to a .bak, so the next save doesn't write over what's left of it #
     try:
-        with open(path, "r") as f:
+        with open(path, "r", encoding="utf-8") as f:
             content = f.read().strip()
         return json.loads(content) if content else None
-    except (FileNotFoundError, json.JSONDecodeError):
+    except FileNotFoundError:
+        return None
+    except ValueError:      # Broken JSON or text #
+        os.replace(path, _backup_path(path))
         return None
 
 def write_json(path, data):
     # Dates are written as text ("2026-08-30 18:45:00"), which the decoders below turn back into dates #
-    with open(path, "w") as f:
-        json.dump(data, f, default=str)
+    # Written to a file beside it that then takes its place, so closing the app partway never leaves half a file #
+    text = json.dumps(data, default=str)
+    unfinished = f"{path}.tmp"
+    with open(unfinished, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(unfinished, path)
 
 ## DECODING (A FILE'S PLAIN JSON INTO WHAT THE APP WORKS WITH; NONE MEANS NOTHING WAS SAVED) ##
+# Anything that can't be used is left out (or put back to its default) instead of crashing the app, and added to #
+# `damaged`, so the caller knows to keep a copy of the file #
+
+def _is_number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+def _is_color(value):
+    return isinstance(value, (list, tuple)) and len(value) in (3, 4) and all(_is_number(part) for part in value)
+
+def _is_category(value):
+    return isinstance(value, dict) and isinstance(value.get("name"), str) and _is_color(value.get("color"))
+
+def _decode_each(raw, decode, damaged):
+    # Every record of a list that `decode` can read; it raises an error for one it can't #
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        damaged.append(raw)
+        return []
+    decoded = []
+    for record in raw:
+        try:
+            decoded.append(decode(record))
+        except (KeyError, TypeError, ValueError):
+            damaged.append(record)
+    return decoded
+
+def _require(usable):
+    if not usable:
+        raise ValueError("Unusable record")
 
 def _with_dates(record, keys):
-    # A copy with any of `keys` that were saved as text turned back into dates #
-    return {**record, **{key: datetime.fromisoformat(record[key]) for key in keys if isinstance(record.get(key), str)}}
+    # A copy with each of `keys` turned from text back into a date #
+    dates = {key: datetime.fromisoformat(record[key]) if isinstance(record[key], str) else record[key] for key in keys}
+    _require(all(isinstance(date, datetime) and date.tzinfo is None for date in dates.values()))
+    return {**record, **dates}
 
-def decode_transactions(raw):
-    return [_with_dates(entry, ("timestamp",)) for entry in raw or []]
+def decode_transactions(raw, damaged=None):
+    damaged = [] if damaged is None else damaged
 
-def decode_names(raw):
+    def decode(entry):
+        decoded = _with_dates(entry, ("timestamp",))
+        _require(_is_number(entry["amount"]))
+
+        # The rest is optional, so a transaction is kept without any of it that can't be used #
+        usable = {
+            "category": _is_category,
+            "in_budget": lambda value: isinstance(value, bool),
+            **{key: lambda value: isinstance(value, str) for key in ("note", "retailer", "brand", "payment_method", "budget")}
+        }
+        for key, is_usable in usable.items():
+            value = decoded.get(key, True if key == "in_budget" else None)
+            if not is_usable(value) and (value is not None or key == "in_budget"):
+                damaged.append(entry)
+                decoded[key] = True if key == "in_budget" else None
+        return decoded
+
+    return _decode_each(raw, decode, damaged)
+
+def decode_categories(raw, damaged=None):
+    def decode(category):
+        _require(_is_category(category))
+        return category
+    return _decode_each(raw, decode, [] if damaged is None else damaged)
+
+def decode_colors(raw, damaged=None):
+    def decode(color):
+        _require(_is_color(color))
+        return color
+    return _decode_each(raw, decode, [] if damaged is None else damaged)
+
+def _decode_color(record, damaged):
+    # An optional color; one that can't be used counts as none picked #
+    color = record.get("color")
+    if color is None or _is_color(color):
+        return color
+    damaged.append(record)
+    return None
+
+def decode_names(raw, damaged=None):
     # Retailer and brand lists used to be plain names, which load as names with no color #
-    return [entry if isinstance(entry, dict) else {"name": entry, "color": None} for entry in raw or []]
+    damaged = [] if damaged is None else damaged
 
-def decode_budget_settings(raw):
-    # Anything missing from the file keeps its default #
+    def decode(entry):
+        entry = {"name": entry} if isinstance(entry, str) else entry
+        _require(isinstance(entry, dict) and isinstance(entry.get("name"), str))
+        return {**entry, "color": _decode_color(entry, damaged)}
+
+    return _decode_each(raw, decode, damaged)
+
+def _decode_max_change(change):
+    decoded = _with_dates(change, ("from",))
+    _require(change["amount"] is None or _is_number(change["amount"]))
+    return decoded
+
+def _decode_carry_over(choice):
+    _require(choice["mode"] in ("monthly", "weekly"))
+    _require(isinstance(choice["over"], bool) and isinstance(choice["carried"], bool))
+    return _with_dates(choice, ("start", "end"))
+
+def decode_budget_settings(raw, damaged=None):
+    # Anything missing from the file, or that can't be used, keeps its default #
+    damaged = [] if damaged is None else damaged
+    if raw is not None and not isinstance(raw, dict):
+        damaged.append(raw)
+        raw = None
     settings = {**DEFAULT_BUDGET_SETTINGS, **(raw or {})}
+
+    choices = {"mode": ("monthly", "weekly"), "start_day": range(1, 32), "start_weekday": range(7), "max_per": ("week", "month")}
+    for key, allowed in choices.items():
+        if isinstance(settings[key], (bool, float)) or settings[key] not in allowed:
+            damaged.append(settings[key])
+            settings[key] = DEFAULT_BUDGET_SETTINGS[key]
+
     return {
         **settings,
-        "weekly_max_history": [_with_dates(change, ("from",)) for change in settings["weekly_max_history"]],
-        "long_week_max_history": [_with_dates(change, ("from",)) for change in settings["long_week_max_history"]],
-        "monthly_max_history": [_with_dates(change, ("from",)) for change in settings["monthly_max_history"]],
-        "carry_overs": [_with_dates(choice, ("start", "end")) for choice in settings["carry_overs"]]
+        "weekly_max_history": _decode_each(settings["weekly_max_history"], _decode_max_change, damaged),
+        "long_week_max_history": _decode_each(settings["long_week_max_history"], _decode_max_change, damaged),
+        "monthly_max_history": _decode_each(settings["monthly_max_history"], _decode_max_change, damaged),
+        "carry_overs": _decode_each(settings["carry_overs"], _decode_carry_over, damaged)
     }
 
-def decode_budgets(raw):
+def decode_budgets(raw, damaged=None):
     # budget.json holds {"budgets": [{"name", "settings"}, ...], "current": name, "needs_name": bool} #
     # Before there could be more than one budget it held just the one budget's settings; that budget is kept #
     # under the default name, with `needs_name` set so the app asks the user to name it the next time it opens #
-    if isinstance(raw, dict) and raw.get("budgets"):
-        budgets = [
-            {"name": budget["name"], "color": budget.get("color"), "settings": decode_budget_settings(budget.get("settings"))}
-            for budget in raw["budgets"]
-        ]
+    damaged = [] if damaged is None else damaged
+    if raw is not None and not isinstance(raw, dict):
+        damaged.append(raw)
+        raw = None
+
+    def decode(budget):
+        _require(isinstance(budget, dict) and isinstance(budget.get("name"), str) and budget["name"])
+        return {
+            "name": budget["name"],
+            "color": _decode_color(budget, damaged),
+            "settings": decode_budget_settings(budget.get("settings"), damaged)
+        }
+
+    budgets = _decode_each(raw.get("budgets"), decode, damaged) if raw else []
+    if budgets:
         names = [budget["name"] for budget in budgets]
         current = raw.get("current") if raw.get("current") in names else names[0]
         return {
@@ -78,9 +207,9 @@ def decode_budgets(raw):
             "show_all": bool(raw.get("show_all", False))
         }
 
-    old_settings = isinstance(raw, dict) and "budgets" not in raw
+    old_settings = raw is not None and "budgets" not in raw
     return {
-        "budgets": [{"name": DEFAULT_BUDGET_NAME, "color": None, "settings": decode_budget_settings(raw if old_settings else None)}],
+        "budgets": [{"name": DEFAULT_BUDGET_NAME, "color": None, "settings": decode_budget_settings(raw if old_settings else None, damaged)}],
         "current": DEFAULT_BUDGET_NAME,
         "needs_name": old_settings,
         "show_all": False
@@ -95,6 +224,9 @@ ALL_BUDGETS_SETTINGS = decode_budget_settings(None)
 # Nothing is changed in place, so anything still holding the old list (like a cached History page) sees it as it was #
 
 class SavedData:
+    showing_all = False     # All Budgets instead of the current budget #
+    _history = None     # What history_periods last worked out, and what from #
+
     def load_saved_data(self, data_dir, name_kinds):
         self.transactions_file = os.path.join(data_dir, "transactions.json")
         self.categories_file = os.path.join(data_dir, "categories.json")
@@ -104,18 +236,27 @@ class SavedData:
         # Retailers, brands and payment methods the user has added for the Advanced section (retailers.json, brands.json, payment_methods.json) #
         self.names_files = {kind: os.path.join(data_dir, f"{kind}s.json") for kind in name_kinds}
 
-        self.saved_amounts = decode_transactions(read_json(self.transactions_file))
-        self.saved_categories = read_json(self.categories_file) or []
-        self.saved_colors = read_json(self.colors_file) or []     # Picked from the color wheel, newest first #
-        self.saved_names = {kind: decode_names(read_json(path)) for kind, path in self.names_files.items()}
+        self.saved_amounts = self._load(self.transactions_file, decode_transactions)
+        self.saved_categories = self._load(self.categories_file, decode_categories)
+        self.saved_colors = self._load(self.colors_file, decode_colors)     # Picked from the color wheel, newest first #
+        self.saved_names = {kind: self._load(path, decode_names) for kind, path in self.names_files.items()}
 
         # Every budget, the one being shown (its settings are `budget_settings`), and whether to ask for its name #
-        budgets = decode_budgets(read_json(self.budget_file))
+        budgets = self._load(self.budget_file, decode_budgets)
         self.budgets = budgets["budgets"]
         self.current_budget = budgets["current"]
         self.budget_needs_name = budgets["needs_name"]
         self.showing_all = budgets["show_all"]      # All Budgets instead of the current budget #
         self.budget_settings = settings_for(self.budgets, self.current_budget)
+
+    def _load(self, path, decode):
+        # A file with anything unusable in it is copied to a .bak before a later save leaves that out #
+        damaged = []
+        decoded = decode(read_json(path), damaged)
+        if damaged:
+            shutil.copyfile(path, _backup_path(path))
+            write_json(path, decoded)       # So it isn't copied again every time the app opens #
+        return decoded
 
     def save_transactions(self, transactions):
         self.saved_amounts = transactions
@@ -136,7 +277,7 @@ class SavedData:
     @property
     def budget_settings(self):
         # The settings the main page and History are laid out by: the budget being shown's, or All Budgets' #
-        if getattr(self, "showing_all", False):
+        if self.showing_all:
             return ALL_BUDGETS_SETTINGS
         return self._budget_settings
 
@@ -169,7 +310,7 @@ class SavedData:
             "budgets": self.budgets,
             "current": self.current_budget,
             "needs_name": self.budget_needs_name,
-            "show_all": getattr(self, "showing_all", False)
+            "show_all": self.showing_all
         })
 
     ## THE BUDGET BEING SHOWN'S TRANSACTIONS ##
@@ -182,9 +323,26 @@ class SavedData:
     # All Budgets shows every one, including those of budgets that were removed #
 
     def in_current_budget(self, entry):
-        return getattr(self, "showing_all", False) or budget_of(entry, self.default_budget) == self.current_budget
+        return self.showing_all or budget_of(entry, self.default_budget) == self.current_budget
 
     def budget_transactions(self):
-        if getattr(self, "showing_all", False):
+        if self.showing_all:
             return self.saved_amounts
         return for_budget(self.saved_amounts, self.current_budget, self.default_budget)
+
+    def history_periods(self, now, since=None):
+        # The budget being shown's history (see budget_periods.py), worked out again only when what it's made from changes: #
+        # saved data is never changed in place, so a change is always a different list, and periods and weeks begin #
+        # at midnight, so the time of day doesn't matter. Everything gets the same periods, so nothing may change them #
+        settings = self.budget_settings
+        since = period_bounds(min(since or now, now), settings)[0]
+        made_from = (self.current_budget, self.default_budget, self.showing_all, now.date(), since)
+
+        if self._history is not None:
+            transactions, old_settings, old_made_from, periods = self._history
+            if transactions is self.saved_amounts and old_settings is settings and old_made_from == made_from:
+                return periods
+
+        periods = history_periods(self.budget_transactions(), settings, now, since=since)
+        self._history = (self.saved_amounts, settings, made_from, periods)
+        return periods

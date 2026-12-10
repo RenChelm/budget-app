@@ -1,11 +1,11 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 
-from budget_periods import summarize_week
+from budget_periods import history_periods, summarize_week
 from ui.budget.budget_popup import BudgetPopup
-from ui.transactions.entry_row import BORDER_WIDTH
-from ui.history.history_screen import HistoryScreen, PeriodPage, summary_text, with_name_colors
+from ui.theme import BORDER_WIDTH
+from ui.history.history_screen import HistoryScreen, summary_text, with_name_colors
 from ui.history.spending_chart import SERIES_COLORS
 from ui.history.week_row import (
     CURRENT_BORDER_WIDTH,
@@ -15,6 +15,7 @@ from ui.history.week_row import (
     WeekRow,
     row_colors,
 )
+from helpers import make_entry
 
 FOOD = {"name": "Food", "color": [1, 0.6, 0.2, 1]}
 NOW = datetime(2026, 10, 22, 9, 0)
@@ -26,6 +27,9 @@ class FakeApp:
                  long_week_max_history=None, carry_overs=None, max_per="week", monthly_max_history=None):
         self.saved_amounts = saved_amounts or []
         self.current_budget = "Budget"
+        self.showing_all = False
+        self.saved_colors = []
+        self.saved_names = {"retailer": [], "brand": [], "payment_method": []}
         self.budget_settings = {
             "mode": mode,
             "start_day": start_day,
@@ -44,8 +48,8 @@ class FakeApp:
         self.opened_weeks = []
         self.carry_over_choices = []
 
-    def budget_transactions(self):
-        return self.saved_amounts
+    def history_periods(self, now):
+        return history_periods(self.saved_amounts, self.budget_settings, now)
 
     def show_error(self, message):
         self.errors.append(message)
@@ -62,10 +66,6 @@ class FakeApp:
 
     def open_week(self, start, end, week_index):
         self.opened_weeks.append((start, end, week_index))
-
-
-def make_entry(amount, timestamp, category=None):
-    return {"amount": amount, "timestamp": timestamp, "category": category, "note": None}
 
 
 def make_week(transactions, weekly_max=100.0, now=datetime(2026, 11, 1)):
@@ -843,7 +843,7 @@ def _carry_span(amount=23.5):
 
 def test_carry_over_popup_notes_last_week(kivy_window):
     from ui.budget.carry_over_popup import CarryOverPopup
-    from ui.common.color_utils import CONFIRM_COLOR
+    from ui.theme import GREEN
 
     popup = CarryOverPopup(FakeApp(), _carry_span(), {"start": WEEK_END}, mode="weekly")
 
@@ -852,7 +852,7 @@ def test_carry_over_popup_notes_last_week(kivy_window):
         "You spent $126.50 of $150.00 last week.\n\nAdd the $23.50 you didn't spend to this week?"
     )
     assert popup.add_btn.text == "Add $23.50"
-    assert tuple(popup.add_btn.background_color) == CONFIRM_COLOR
+    assert tuple(popup.add_btn.background_color) == GREEN
     assert popup.auto_dismiss is False
 
 
@@ -924,7 +924,7 @@ def test_with_name_colors_colors_each_total_without_changing_the_period():
         "payment_methods": [{"name": "Visa", "amount": 7.0}],
     }
 
-    colored = with_name_colors(period, {"retailer": [{"name": "walmart", "color": red}], "payment_method": [{"name": "Visa", "color": blue}]})
+    colored = with_name_colors(period, {"retailer": [], "brand": [], "payment_method": [], **{"retailer": [{"name": "walmart", "color": red}], "payment_method": [{"name": "Visa", "color": blue}]}})
 
     assert colored["retailers"] == [{"name": "Walmart", "amount": 5.0, "color": red}]
     assert colored["brands"] == [{"name": "Lay's", "amount": 2.0, "color": None}]

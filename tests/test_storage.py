@@ -46,11 +46,11 @@ def test_written_dates_decode_back_to_the_same_dates(tmp_path):
 ## DECODING ##
 
 def test_decode_transactions_turns_saved_text_into_dates_without_changing_what_was_read():
-    raw = [{"amount": 9.99, "timestamp": "2026-07-01T12:00:00"}, {"amount": 1.0}]
+    raw = [{"amount": 9.99, "timestamp": "2026-07-01T12:00:00"}]
 
     decoded = decode_transactions(raw)
 
-    assert decoded == [{"amount": 9.99, "timestamp": datetime(2026, 7, 1, 12, 0)}, {"amount": 1.0}]
+    assert decoded == [{"amount": 9.99, "timestamp": datetime(2026, 7, 1, 12, 0)}]
     assert raw[0]["timestamp"] == "2026-07-01T12:00:00"
 
 
@@ -220,3 +220,163 @@ def test_budget_transactions_are_the_budget_shown_with_older_ones_in_the_first_b
 
     app.save_budgets(app.budgets, "Trip")
     assert app.budget_transactions() == [trip]
+
+
+## INTERRUPTED SAVES AND DAMAGED FILES ##
+
+GOOD = {"amount": 5.0, "timestamp": "2026-10-01 00:00:00"}
+
+
+def reload(tmp_path):
+    reloaded = DataApp()
+    reloaded.load_saved_data(str(tmp_path), ["retailer", "brand"])
+    return reloaded
+
+
+@pytest.mark.parametrize("broken", ["open", "fsync", "replace"])
+def test_a_save_that_fails_partway_leaves_the_last_one_as_it_was(tmp_path, monkeypatch, broken):
+    path = tmp_path / "data.json"
+    write_json(str(path), [1, 2, 3])
+
+    def fail(*args, **kwargs):
+        raise OSError("No space left")
+
+    if broken == "open":
+        monkeypatch.setattr("builtins.open", fail)
+    else:
+        monkeypatch.setattr(f"storage.os.{broken}", fail)
+    with pytest.raises(OSError):
+        write_json(str(path), [4])
+    monkeypatch.undo()
+
+    assert read_json(str(path)) == [1, 2, 3]
+
+
+def test_a_save_leaves_no_unfinished_file_behind(tmp_path):
+    write_json(str(tmp_path / "data.json"), [1])
+
+    assert [file.name for file in tmp_path.iterdir()] == ["data.json"]
+
+
+@pytest.mark.parametrize("content", [b'[{"amount": 5.0, "timest', b'["\xff\xfe"]'])
+def test_an_unreadable_file_is_kept_aside_and_never_written_over(tmp_path, content):
+    path = tmp_path / "transactions.json"
+    for number in (1, 2):
+        path.write_bytes(content + b" " * number)
+        app = reload(tmp_path)
+        assert app.saved_amounts == []
+        app.save_transactions([])
+
+    assert (tmp_path / "transactions.json.1.bak").read_bytes() == content + b" "
+    assert (tmp_path / "transactions.json.2.bak").read_bytes() == content + b"  "
+
+
+@pytest.mark.parametrize("bad", [
+    None, 5, {"amount": 1.0}, {"timestamp": "2026-10-01"}, {**GOOD, "timestamp": "someday"}, {**GOOD, "timestamp": None},
+    {**GOOD, "timestamp": "2026-10-01T00:00:00+00:00"}, {**GOOD, "amount": "5"}, {**GOOD, "amount": float("nan")}
+])
+def test_unusable_transactions_are_left_out_with_a_copy_of_the_file_kept(tmp_path, bad):
+    path = tmp_path / "transactions.json"
+    path.write_text(json.dumps([GOOD, bad]))
+    original = path.read_text()
+
+    assert reload(tmp_path).saved_amounts == [{"amount": 5.0, "timestamp": datetime(2026, 10, 1)}]
+    assert reload(tmp_path).saved_amounts == [{"amount": 5.0, "timestamp": datetime(2026, 10, 1)}]
+
+    assert [file.read_text() for file in tmp_path.glob("*.bak")] == [original]      # Once, not every time it opens #
+
+
+def test_a_transaction_is_kept_without_the_optional_details_that_cant_be_used():
+    damaged = []
+    bad = {**GOOD, "category": "Food", "note": 5, "retailer": "Walmart", "in_budget": None}
+
+    entry, = decode_transactions([bad], damaged)
+
+    assert damaged
+    assert (entry["category"], entry["note"], entry["retailer"], entry["in_budget"]) == (None, None, "Walmart", True)
+
+
+@pytest.mark.parametrize("file, attribute, content, expected", [
+    ("transactions.json", "saved_amounts", {}, []),
+    ("categories.json", "saved_categories", [{"name": "Gas"}, {"name": "Food", "color": [1, 0, 0, 1]}], [{"name": "Food", "color": [1, 0, 0, 1]}]),
+    ("colors.json", "saved_colors", ["red", [1, 0, 0, 1]], [[1, 0, 0, 1]]),
+    ("retailers.json", "saved_names", [None, {"name": "Shell", "color": "red"}], {"retailer": [{"name": "Shell", "color": None}], "brand": []}),
+])
+def test_other_damaged_lists_keep_what_can_be_used(tmp_path, file, attribute, content, expected):
+    (tmp_path / file).write_text(json.dumps(content))
+
+    assert getattr(reload(tmp_path), attribute) == expected
+    assert (tmp_path / f"{file}.1.bak").exists()
+
+
+def test_damaged_budgets_keep_what_can_be_used(tmp_path):
+    (tmp_path / "budget.json").write_text(json.dumps({"current": "Home", "budgets": [
+        {"settings": {}},
+        {"name": "Home", "settings": {
+            "mode": "daily", "start_day": 40, "start_weekday": 2, "weekly_max_history": None,
+            "monthly_max_history": [{"from": "2026-10-01"}, {"from": "2026-10-01", "amount": 90.0}]
+        }}
+    ]}))
+
+    app = reload(tmp_path)
+
+    assert app.budgets == [{"name": "Home", "color": None, "settings": {
+        **DEFAULT_BUDGET_SETTINGS, "start_weekday": 2, "monthly_max_history": [{"from": datetime(2026, 10, 1), "amount": 90.0}]
+    }}]
+    assert (tmp_path / "budget.json.1.bak").exists()
+
+
+def test_files_with_nothing_wrong_are_never_copied(tmp_path):
+    (tmp_path / "transactions.json").write_text(json.dumps([GOOD]))
+    (tmp_path / "retailers.json").write_text(json.dumps(["Walmart"]))
+    (tmp_path / "budget.json").write_text(json.dumps({"start_day": 15}))
+
+    reload(tmp_path)
+
+    assert list(tmp_path.glob("*.bak")) == []
+
+
+## THE BUDGET SHOWN'S HISTORY (KEPT UNTIL SOMETHING IT'S MADE FROM CHANGES) ##
+
+NOW = datetime(2026, 10, 22, 9)
+
+
+@pytest.fixture
+def worked_out(app, monkeypatch):
+    # Counts the times the history is really worked out #
+    import storage
+    calls = []
+    real = storage.history_periods
+    monkeypatch.setattr(storage, "history_periods", lambda *args, **kwargs: calls.append(args) or real(*args, **kwargs))
+    app.save_transactions([{"amount": 5.0, "timestamp": datetime(2026, 10, 1), "category": None}])
+    app.history_periods(NOW)
+    return calls
+
+
+def test_history_is_only_worked_out_once_while_nothing_changes(app, worked_out):
+    first = app.history_periods(NOW)
+
+    assert app.history_periods(NOW.replace(hour=23)) is first                   # Later the same day #
+    assert app.history_periods(NOW, since=datetime(2026, 10, 8)) is first       # Another week of the same period #
+    assert len(worked_out) == 1
+
+
+@pytest.mark.parametrize("change", [
+    lambda app: app.save_transactions(app.saved_amounts + app.saved_amounts),
+    lambda app: app.save_budget_settings({**app.budget_settings, "start_day": 15}),
+    lambda app: app.save_budgets(app.budgets + [{"name": "Trip", "settings": DEFAULT_BUDGET_SETTINGS}], "Trip"),
+    lambda app: app.save_show_all(True),
+])
+def test_history_is_worked_out_again_after_a_change(app, worked_out, change):
+    change(app)
+
+    periods = app.history_periods(NOW)
+
+    assert len(worked_out) == 2
+    assert periods[-1]["spent"] == sum(entry["amount"] for entry in app.budget_transactions() if entry["timestamp"] >= periods[-1]["start"])
+
+
+def test_history_is_worked_out_again_the_next_day_and_for_an_earlier_period(app, worked_out):
+    assert app.history_periods(datetime(2026, 11, 1))[-1]["start"] == datetime(2026, 11, 1)
+    assert app.history_periods(NOW, since=datetime(2026, 8, 5))[0]["start"] == datetime(2026, 8, 1)
+    assert len(worked_out) == 3

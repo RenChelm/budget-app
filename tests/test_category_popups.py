@@ -1,29 +1,29 @@
 import json
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 
 from kivy.clock import Clock
 from kivy.uix.button import Button
 from kivy.uix.gridlayout import GridLayout
-from kivy.uix.label import Label
 
-from ui.identifiers.category_select_popup import (
-    CategorySelectPopup,
-    DEFAULT_CATEGORIES,
-    add_category,
-    delete_category,
-    edit_category,
-)
+from helpers import list_hints, listed, row_button, rows_on_screen
+from named_lists import DEFAULT_CATEGORIES, add_category, delete_entry, edit_category
+from ui.identifiers.category_select_popup import CategorySelectPopup
 from ui.identifiers.category_edit_popup import CategoryEditPopup, PALETTE, _normalize
 from ui.identifiers.color_wheel_popup import ColorWheelPopup
 from ui.inputs.text_box import TextBox
 from storage import SavedData
 
 
+NO_SAVED_COLORS = SimpleNamespace(saved_colors=[])
+
+
 class FakeApp(SavedData):
     def __init__(self, tmp_path):
         self.saved_categories = []
+        self.saved_colors = []
         self.saved_amounts = []
         self.categories_file = str(tmp_path / "categories.json")
         self.transactions_file = str(tmp_path / "transactions.json")
@@ -42,27 +42,6 @@ class FakeApp(SavedData):
 
 ## CATEGORY SELECT POPUP ##
 
-def test_populate_list_shows_saved_and_default_categories(tmp_path, kivy_window):
-    fake_app = FakeApp(tmp_path)
-    fake_app.saved_categories = [{"name": "Custom", "color": [0.1, 0.2, 0.3, 1]}]
-
-    popup = CategorySelectPopup(fake_app)
-
-    # one row per saved category + one button per default category
-    assert len(popup.list_layout.children) == 1 + len(DEFAULT_CATEGORIES)
-
-
-def listed_categories(popup):
-    # Category names in the list top to bottom; saved ones are rows with X and Edit, defaults are lone buttons #
-    names = []
-    for widget in reversed(popup.list_layout.children):
-        if isinstance(widget, Button):
-            names.append(widget.text)
-        elif not isinstance(widget, Label):
-            names.append(widget.children[-1].text)
-    return names
-
-
 def test_search_bar_is_at_the_top_and_new_category_is_at_the_bottom(tmp_path, kivy_window):
     popup = CategorySelectPopup(FakeApp(tmp_path))
 
@@ -78,13 +57,13 @@ def test_search_filters_saved_and_default_categories_ignoring_case(tmp_path, kiv
     popup = CategorySelectPopup(fake_app)
 
     popup.search_input.text = "  OO "
-    assert listed_categories(popup) == ["Food", "Home Goods"]
+    assert listed(popup) == ["Food", "Home Goods"]
 
     popup.search_input.text = "t"
-    assert listed_categories(popup) == ["Takeout", "Entertainment", "Other"]
+    assert listed(popup) == ["Takeout", "Entertainment", "Other"]
 
     popup.search_input.text = ""
-    assert listed_categories(popup) == ["Gas", "Takeout"] + [cat["name"] for cat in DEFAULT_CATEGORIES]
+    assert listed(popup) == ["Gas", "Takeout"] + [cat["name"] for cat in DEFAULT_CATEGORIES]
 
 
 def test_search_with_no_matches_says_so(tmp_path, kivy_window):
@@ -92,8 +71,8 @@ def test_search_with_no_matches_says_so(tmp_path, kivy_window):
 
     popup.search_input.text = "zzz"
 
-    assert listed_categories(popup) == []
-    assert [w.text for w in popup.list_layout.children if isinstance(w, Label)] == ["No matches"]
+    assert listed(popup) == []
+    assert list_hints(popup) == ["No matches"]
 
 
 def test_search_keeps_filtering_after_a_delete(tmp_path, kivy_window):
@@ -102,9 +81,9 @@ def test_search_keeps_filtering_after_a_delete(tmp_path, kivy_window):
     popup = CategorySelectPopup(fake_app)
     popup.search_input.text = "gas"
 
-    popup._delete_category(fake_app.saved_categories[0])
+    popup.delete(fake_app.saved_categories[0])
 
-    assert listed_categories(popup) == []
+    assert listed(popup) == []
 
 
 @pytest.mark.parametrize("search, name", [("", ""), ("  Health ", "Health")])
@@ -128,7 +107,7 @@ def test_delete_category_removes_by_name_and_persists(tmp_path, kivy_window):
     ]
     popup = CategorySelectPopup(fake_app)
 
-    popup._delete_category(fake_app.saved_categories[0])
+    popup.delete(fake_app.saved_categories[0])
 
     assert [c["name"] for c in fake_app.saved_categories] == ["Other Custom"]
     with open(fake_app.categories_file) as f:
@@ -178,31 +157,31 @@ def test_normalize_rounds_color_components():
 
 
 def test_defaults_to_palette_when_no_existing_category(kivy_window):
-    popup = CategoryEditPopup(app=None, on_save=lambda *a: None)
-    assert popup.selected_color == PALETTE[5]
+    popup = CategoryEditPopup(app=NO_SAVED_COLORS, on_save=lambda *a: None)
+    assert popup.colors.selected_color == PALETTE[5]
 
 
 def test_matches_existing_category_color_in_palette(kivy_window):
     existing = {"name": "Food", "color": list(PALETTE[2])}
-    popup = CategoryEditPopup(app=None, on_save=lambda *a: None, existing_category=existing)
-    assert popup.selected_color == PALETTE[2]
+    popup = CategoryEditPopup(app=NO_SAVED_COLORS, on_save=lambda *a: None, existing_category=existing)
+    assert popup.colors.selected_color == PALETTE[2]
 
 
 def test_select_color_updates_swatch_indicator(kivy_window):
-    popup = CategoryEditPopup(app=None, on_save=lambda *a: None)
+    popup = CategoryEditPopup(app=NO_SAVED_COLORS, on_save=lambda *a: None)
 
-    popup._select_color(PALETTE[0])
+    popup.colors.select_color(PALETTE[0])
 
-    assert popup.swatch_buttons[PALETTE[0]].text == "X"
-    others = [btn.text for color, btn in popup.swatch_buttons.items() if color != PALETTE[0]]
+    assert popup.colors.swatch_buttons[PALETTE[0]].text == "X"
+    others = [btn.text for color, btn in popup.colors.swatch_buttons.items() if color != PALETTE[0]]
     assert all(t == "" for t in others)
 
 
 def test_save_calls_callback_with_name_and_color_and_dismisses(kivy_window):
     saved = []
-    popup = CategoryEditPopup(app=None, on_save=lambda cat, old: saved.append((cat, old)))
+    popup = CategoryEditPopup(app=NO_SAVED_COLORS, on_save=lambda cat, old: saved.append((cat, old)))
     popup.name_input.text = "  Health  "
-    popup._select_color(PALETTE[3])
+    popup.colors.select_color(PALETTE[3])
 
     popup._save()
 
@@ -211,7 +190,7 @@ def test_save_calls_callback_with_name_and_color_and_dismisses(kivy_window):
 
 def test_save_ignores_blank_name(kivy_window):
     saved = []
-    popup = CategoryEditPopup(app=None, on_save=lambda cat, old: saved.append((cat, old)))
+    popup = CategoryEditPopup(app=NO_SAVED_COLORS, on_save=lambda cat, old: saved.append((cat, old)))
     popup.name_input.text = "   "
 
     popup._save()
@@ -229,30 +208,30 @@ class ColorsApp(SavedData):
 
 def saved_swatch_colors(popup):
     # Colors of the saved swatches beneath the defaults, in order #
-    return [tuple(btn.background_color) for btn in reversed(popup.saved_grid.children) if isinstance(btn, Button)]
+    return [tuple(btn.background_color) for btn in reversed(popup.colors.saved_grid.children) if isinstance(btn, Button)]
 
 
 def open_color_wheel(popup, monkeypatch):
     opened = []
     monkeypatch.setattr(ColorWheelPopup, "open", lambda self, *args, **kwargs: opened.append(self))
-    popup.custom_color_btn.dispatch("on_release")
+    popup.colors.custom_color_btn.dispatch("on_release")
     return opened[0]
 
 
 def test_custom_color_button_sits_above_save(kivy_window, tmp_path):
     popup = CategoryEditPopup(ColorsApp(tmp_path), on_save=lambda *a: None)
 
-    assert popup.custom_color_btn.text == "Custom Color"
+    assert popup.colors.custom_color_btn.text == "Custom Color"
     assert popup.content.children[1] is popup.colors
-    assert popup.colors.children[0] is popup.custom_color_btn     # Last of the color choices #
+    assert popup.colors.children[0] is popup.colors.custom_color_btn     # Last of the color choices #
     assert popup.content.children[0].text == "Save"
 
 
 def test_no_saved_colors_shows_just_the_defaults(kivy_window, tmp_path):
     popup = CategoryEditPopup(ColorsApp(tmp_path), on_save=lambda *a: None)
 
-    assert popup.saved_scroll.parent is None
-    assert len(popup.swatch_buttons) == len(PALETTE)
+    assert popup.colors.saved_scroll.parent is None
+    assert len(popup.colors.swatch_buttons) == len(PALETTE)
 
 
 def test_saved_colors_show_beneath_the_defaults(kivy_window, tmp_path):
@@ -261,8 +240,8 @@ def test_saved_colors_show_beneath_the_defaults(kivy_window, tmp_path):
     children = list(reversed(popup.colors.children))
 
     assert saved_swatch_colors(popup) == saved
-    assert children.index(popup.saved_scroll) == children.index(popup.custom_color_btn) - 1
-    assert isinstance(children[children.index(popup.saved_scroll) - 1], GridLayout)
+    assert children.index(popup.colors.saved_scroll) == children.index(popup.colors.custom_color_btn) - 1
+    assert isinstance(children[children.index(popup.colors.saved_scroll) - 1], GridLayout)
 
 
 @pytest.mark.parametrize("count", [1, 3, 5])
@@ -272,8 +251,8 @@ def test_saved_swatches_are_the_same_size_as_the_defaults(kivy_window, tmp_path,
     for _ in range(10):
         Clock.tick()
 
-    default_width = popup.swatch_buttons[PALETTE[0]].width
-    saved = [btn for btn in popup.saved_grid.children if isinstance(btn, Button)]
+    default_width = popup.colors.swatch_buttons[PALETTE[0]].width
+    saved = [btn for btn in popup.colors.saved_grid.children if isinstance(btn, Button)]
     assert len(saved) == count
     assert all(btn.width == pytest.approx(default_width) for btn in saved)
     popup.dismiss(animation=False)
@@ -281,7 +260,7 @@ def test_saved_swatches_are_the_same_size_as_the_defaults(kivy_window, tmp_path,
 
 def test_custom_color_opens_the_wheel_on_the_selected_color(kivy_window, tmp_path, monkeypatch):
     popup = CategoryEditPopup(ColorsApp(tmp_path), on_save=lambda *a: None)
-    popup._select_color(PALETTE[0])
+    popup.colors.select_color(PALETTE[0])
 
     wheel_popup = open_color_wheel(popup, monkeypatch)
 
@@ -300,9 +279,9 @@ def test_saving_a_wheel_color_saves_it_newest_first_and_selects_it(kivy_window, 
     with open(app.colors_file) as f:
         assert json.load(f) == app.saved_colors
     assert saved_swatch_colors(popup) == [(0.8, 0.4, 0.4, 1), (0.1, 0.3, 0.35, 1)]
-    assert popup.selected_color == (0.8, 0.4, 0.4, 1)
-    assert popup.swatch_buttons[(0.8, 0.4, 0.4, 1)].text == "X"
-    assert [btn.text for btn in popup.swatch_buttons.values()].count("X") == 1
+    assert popup.colors.selected_color == (0.8, 0.4, 0.4, 1)
+    assert popup.colors.swatch_buttons[(0.8, 0.4, 0.4, 1)].text == "X"
+    assert [btn.text for btn in popup.colors.swatch_buttons.values()].count("X") == 1
 
 
 def test_first_saved_color_adds_the_row_and_grows_the_popup(kivy_window, tmp_path):
@@ -310,11 +289,11 @@ def test_first_saved_color_adds_the_row_and_grows_the_popup(kivy_window, tmp_pat
     popup.open(animation=False)
     height = popup.height
 
-    popup._on_color_wheel_save([0.8, 0.4, 0.4, 1])
+    popup.colors.on_color_wheel_save([0.8, 0.4, 0.4, 1])
     for _ in range(5):
         Clock.tick()
 
-    assert popup.saved_scroll.parent is popup.colors
+    assert popup.colors.saved_scroll.parent is popup.colors
     assert popup.height > height
     popup.dismiss(animation=False)
 
@@ -323,11 +302,11 @@ def test_saving_a_color_that_is_already_a_swatch_just_selects_it(kivy_window, tm
     app = ColorsApp(tmp_path, [(0.1, 0.3, 0.35, 1)])
     popup = CategoryEditPopup(app, on_save=lambda *a: None)
 
-    popup._on_color_wheel_save([0.1001, 0.3, 0.35, 1])
-    assert popup.selected_color == (0.1, 0.3, 0.35, 1)
+    popup.colors.on_color_wheel_save([0.1001, 0.3, 0.35, 1])
+    assert popup.colors.selected_color == (0.1, 0.3, 0.35, 1)
 
-    popup._on_color_wheel_save(list(PALETTE[3]))
-    assert popup.selected_color == PALETTE[3]
+    popup.colors.on_color_wheel_save(list(PALETTE[3]))
+    assert popup.colors.selected_color == PALETTE[3]
 
     assert app.saved_colors == [[0.1, 0.3, 0.35, 1]]
 
@@ -337,7 +316,7 @@ def test_saved_color_is_used_when_saving_the_category(kivy_window, tmp_path):
     popup = CategoryEditPopup(ColorsApp(tmp_path), on_save=lambda cat, old: saved.append(cat))
     popup.name_input.text = "Gas"
 
-    popup._on_color_wheel_save([0.8, 0.4, 0.4, 1])
+    popup.colors.on_color_wheel_save([0.8, 0.4, 0.4, 1])
     popup._save()
 
     assert saved == [{"name": "Gas", "color": [0.8, 0.4, 0.4, 1]}]
@@ -347,8 +326,8 @@ def test_editing_a_category_with_a_saved_color_keeps_it_selected(kivy_window, tm
     existing = {"name": "Gas", "color": [0.95, 0.85, 0.7, 1]}
     popup = CategoryEditPopup(ColorsApp(tmp_path, [(0.95, 0.85, 0.7, 1)]), on_save=lambda *a: None, existing_category=existing)
 
-    assert popup.selected_color == (0.95, 0.85, 0.7, 1)
-    assert popup.swatch_buttons[(0.95, 0.85, 0.7, 1)].text == "X"
+    assert popup.colors.selected_color == (0.95, 0.85, 0.7, 1)
+    assert popup.colors.swatch_buttons[(0.95, 0.85, 0.7, 1)].text == "X"
 
 
 def test_editing_keeps_a_color_that_is_no_longer_a_swatch(kivy_window, tmp_path):
@@ -369,7 +348,7 @@ def test_many_saved_colors_scroll_so_the_popup_stays_on_screen(kivy_window, tmp_
         Clock.tick()
 
     assert len(saved_swatch_colors(popup)) == 40
-    assert popup.saved_scroll.height < popup.saved_grid.height
+    assert popup.colors.saved_scroll.height < popup.colors.saved_grid.height
     assert popup.top <= kivy_window.height
     assert popup.y >= 0
     popup.dismiss(animation=False)
@@ -385,7 +364,7 @@ def test_add_category_puts_the_new_one_first_and_leaves_the_old_list_as_it_was()
     categories = [GAS]
     new = {"name": "Takeout", "color": [0.7, 0.2, 0.2, 1]}
 
-    assert add_category(categories, new) == [new, GAS]
+    assert add_category(categories, new) == ([new, GAS], new)
     assert categories == [GAS]
 
 
@@ -393,16 +372,69 @@ def test_edit_category_takes_the_old_ones_place_and_leaves_the_old_list_as_it_wa
     categories = [GAS, GIFTS]
     presents = {"name": "Presents", "color": GIFTS["color"]}
 
-    assert edit_category(categories, "Gifts", presents) == [GAS, presents]
+    assert edit_category(categories, "Gifts", presents) == ([GAS, presents], presents)
     assert categories == [GAS, GIFTS]
 
 
 def test_edit_category_no_longer_in_the_list_leaves_it_unchanged():
-    assert edit_category([GAS], "Gifts", {"name": "Presents", "color": None}) == [GAS]
+    assert edit_category([GAS], "Gifts", {"name": "Presents", "color": None})[0] == [GAS]
 
 
-def test_delete_category_removes_it_by_name():
+def test_delete_entry_removes_it_by_name():
     categories = [GAS, GIFTS]
 
-    assert delete_category(categories, "Gas") == [GIFTS]
+    assert delete_entry(categories, "Gas") == [GIFTS]
     assert categories == [GAS, GIFTS]
+
+
+def test_add_category_reuses_one_already_saved_in_a_different_case():
+    assert add_category([GAS, GIFTS], {"name": "gas", "color": [1, 1, 1, 1]}) == ([GAS, GIFTS], GAS)
+
+
+def test_edit_category_onto_another_merges_them_with_the_color_just_picked():
+    merged = {"name": "Gas", "color": [1, 1, 1, 1]}
+
+    assert edit_category([GAS, GIFTS], "Gifts", {"name": "gas", "color": [1, 1, 1, 1]}) == ([merged], merged)
+
+
+def test_edit_category_can_change_just_the_case_of_its_name():
+    assert edit_category([GAS], "Gas", {**GAS, "name": "GAS"})[0] == [{**GAS, "name": "GAS"}]
+
+
+def test_merging_categories_moves_both_ones_transactions(tmp_path, kivy_window):
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_categories = [GAS, GIFTS]
+    fake_app.saved_amounts = [{"amount": 1.0, "timestamp": datetime(2026, 10, 1), "category": c} for c in (GAS, GIFTS)]
+
+    CategorySelectPopup(fake_app)._on_edit_save({"name": "Gas", "color": [1, 1, 1, 1]}, GIFTS)
+
+    assert [entry["category"] for entry in fake_app.saved_amounts] == [{"name": "Gas", "color": [1, 1, 1, 1]}] * 2
+
+
+def test_editing_another_category_leaves_the_picked_one_alone(tmp_path, kivy_window):
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_categories = [GAS, GIFTS]
+    fake_app.selected_category = GAS
+    btn = Button(text="Gas")
+
+    CategorySelectPopup(fake_app, btn)._on_edit_save({"name": "Presents", "color": [1, 1, 1, 1]}, GIFTS)
+
+    assert fake_app.selected_category == GAS and btn.text == "Gas"
+
+
+def test_the_users_own_categories_can_be_changed_and_the_built_in_ones_only_picked(tmp_path, kivy_window):
+    fake_app = FakeApp(tmp_path)
+    fake_app.saved_categories = [GAS]
+    popup = CategorySelectPopup(fake_app, Button())
+    own, food = rows_on_screen(popup)[:2]
+
+    assert [btn.text for btn in reversed(own.children)] == ["Gas", "X", "Edit"]
+    assert (food.text, food.children) == ("Food", [])
+    assert list(food.background_color) == pytest.approx(DEFAULT_CATEGORIES[0]["color"])
+
+    food.dispatch("on_release")
+    assert fake_app.selected_category == DEFAULT_CATEGORIES[0]
+    row_button(popup, "Gas", "Gas").dispatch("on_release")
+    assert fake_app.selected_category == GAS
+    row_button(popup, "Gas", "X").dispatch("on_release")
+    assert fake_app.saved_categories == []

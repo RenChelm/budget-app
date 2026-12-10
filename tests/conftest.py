@@ -28,3 +28,13 @@ def kivy_window():
 def _clear_running_app():
     yield
     App._running_app = None
+
+
+@pytest.fixture(autouse=True)
+def _close_popups():
+    yield
+    from kivy.uix.modalview import ModalView
+    if EventLoop.window is not None:
+        for widget in list(EventLoop.window.children):
+            if isinstance(widget, ModalView):
+                widget.dismiss(animation=False)

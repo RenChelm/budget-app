@@ -3,8 +3,10 @@ from kivy.uix.button import Button
 from kivy.properties import ObjectProperty
 from kivy.metrics import dp, sp
 
-SELECTED_COLOR = (0.51765, 0.878, 0.737, 1)    # Mint, same as the main buttons
-UNSELECTED_COLOR = (0.192, 0.4, 0.29, 1)       # Seafoam Green
+from ui.theme import MINT, SEAFOAM
+
+SELECTED_COLOR = MINT    # Same as the main buttons #
+UNSELECTED_COLOR = SEAFOAM
 
 ## ROW OF BUTTONS WHERE EXACTLY ONE IS SELECTED ##
 

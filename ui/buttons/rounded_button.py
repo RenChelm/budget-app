@@ -3,14 +3,14 @@ from kivy.metrics import dp
 from kivy.properties import ColorProperty, NumericProperty, StringProperty
 from kivy.uix.button import Button
 
-from ui.transactions.entry_row import BORDER_RADIUS
+from ui.theme import BORDER_RADIUS, MINT
 
 PRESSED_SHADE = 0.8     # How much darker it gets while held down #
 
 ## BUTTON WITH ROUNDED CORNERS (ROUNDED AS MUCH AS THE ENTRY ROWS) ##
 
 class RoundedButton(Button):
-    fill_color = ColorProperty((0.51765, 0.878, 0.737, 1))
+    fill_color = ColorProperty(MINT)
 
     # Optional outline around the rounded fill (none unless a color is given) #
     border_color = ColorProperty(None, allownone=True)

@@ -9,12 +9,12 @@ from kivy.graphics import Color, RoundedRectangle, Line
 from kivy.properties import BooleanProperty, StringProperty, NumericProperty, ListProperty
 from kivy.metrics import dp
 
+from budget_periods import format_money
 from transactions import in_budget
 from ui.common.color_utils import contrast_color
 from ui.common.stretched_text import StretchedText
+from ui.theme import BORDER_RADIUS, BORDER_WIDTH
 
-BORDER_WIDTH = dp(1.1)
-BORDER_RADIUS = dp(10)
 ROW_HEIGHT = dp(70)
 UNCATEGORIZED_ROW_COLOR = [0.30, 0.45, 0.32, 1]     # Muted green; History's week rows use gray instead #
 NOT_IN_BUDGET_OPACITY = 0.5                         # Dims a transaction left out of the budget #
@@ -95,7 +95,7 @@ def row_data(index, entry):
     return {
         "timestamp_text": entry["timestamp"].strftime("%b %d, %I:%M %p"),
         "category_text": category["name"] if category else "Uncategorized",
-        "amount_text": f"${entry['amount']:.2f}",
+        "amount_text": format_money(entry["amount"]),
         "note_text": entry.get("note") or "",
         "retailer_text": f"from {retailer}" if retailer else "",
         "brand_text": f"by {brand}" if brand else "",
@@ -134,7 +134,7 @@ class EntryRow(ButtonBehavior, FloatLayout):
             Color(0, 0, 0, 1)
             self.border_line = Line(
                 rounded_rectangle=(self.x, self.y, self.width, self.height, BORDER_RADIUS),
-                width=BORDER_WIDTH,
+                width=BORDER_WIDTH
             )
 
         ## CATEGORY (STRETCHED TO FILL THE ROW EDGE TO EDGE, BEHIND THE OTHER TEXT) ##
@@ -189,7 +189,7 @@ class EntryRow(ButtonBehavior, FloatLayout):
             amount_text=self.amount_label.setter("text"),
             category_color=self.update_color,
             in_budget=self.update_in_budget,
-            pos=self.update_rect, size=self.update_rect,
+            pos=self.update_rect, size=self.update_rect
         )
 
     def _make_label(self, font_size, halign="left", valign="bottom", bold=False, shorten=False):

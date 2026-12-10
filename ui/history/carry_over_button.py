@@ -3,7 +3,8 @@ from kivy.uix.label import Label
 from kivy.graphics import Color, RoundedRectangle, Line
 from kivy.metrics import dp, sp
 
-MINT = (0.51765, 0.878, 0.737, 1)       # Leftover added
+from ui.theme import MINT
+
 SALMON = (0.96, 0.62, 0.6, 1)           # Overspend subtracted
 TAP_SLOP = dp(8)
 

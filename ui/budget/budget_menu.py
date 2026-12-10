@@ -8,9 +8,10 @@ from kivy.metrics import dp, sp
 
 from budgets import as_entries
 from ui.buttons.rounded_button import RoundedButton
-from ui.common.card_menu import (  # noqa: F401 (SELECTED_COLOR is looked up here too)
-    CARD_COLOR, CARD_PADDING, ROW_HEIGHT, ROW_SPACING, SELECTED_COLOR, CardMenu, MenuRow, menu_divider, menu_header
+from ui.common.card_menu import (
+    CARD_COLOR, CARD_PADDING, ROW_HEIGHT, ROW_SPACING, CardMenu, MenuRow, menu_divider, menu_header
 )
+from ui.theme import MINT, SEAFOAM, SEAFOAM_BORDER, faded
 
 ALL_BUDGETS = "All Budgets"
 ALL = None                  # What the menu picks for All Budgets (any string could be a budget's name) #
@@ -118,8 +119,8 @@ class BudgetMenu(CardMenu):
             do_scroll_x=False,
             effect_cls=ScrollEffect,
             bar_width=dp(3),
-            bar_color=(0.51765, 0.878, 0.737, 0.7),
-            bar_inactive_color=(0.51765, 0.878, 0.737, 0.25),
+            bar_color=faded(MINT, 0.7),
+            bar_inactive_color=faded(MINT, 0.25),
             bar_margin=dp(1),
             scroll_type=["bars", "content"],
             size_hint_y=None,
@@ -146,8 +147,6 @@ class BudgetMenu(CardMenu):
 # main page's other buttons. It's as wide as the name plus the chevron, up to its max width. The transactions page #
 # and History both have one; picking from either switches the budget for the whole app #
 
-TOP_BAR_COLOR = (0.192, 0.4, 0.29, 1)                   # Seafoam Green, like the top bar #
-TITLE_BORDER_COLOR = (0.13, 0.28, 0.2, 1)               # A shade darker #
 TITLE_FONT_SIZE = sp(20)
 TITLE_PADDING = dp(12)                                  # Leaves room for "All Budgets" in full #
 CHEVRON_SPACE = dp(20)                                  # The chevron and the gap before it #
@@ -163,10 +162,9 @@ class BudgetTitle(RoundedButton):
     def __init__(self, app, max_width=TITLE_MAX_WIDTH, **kwargs):
         self.max_width = max_width
         super().__init__(
-            fill_color=TOP_BAR_COLOR,
-            border_color=TITLE_BORDER_COLOR,
+            fill_color=SEAFOAM,
+            border_color=SEAFOAM_BORDER,
             font_size=TITLE_FONT_SIZE,
-            color=(1, 1, 1, 1),
             shorten=True,
             shorten_from="right",
             halign="center",
@@ -208,7 +206,7 @@ class BudgetTitle(RoundedButton):
         # A menu that's still closing stays on screen for a moment; tapping again then does nothing #
         if self.menu.parent is not None:
             return
-        self.menu.show(as_entries(self.app.budgets), self.app.current_budget, getattr(self.app, "showing_all", False))
+        self.menu.show(as_entries(self.app.budgets), self.app.current_budget, self.app.showing_all)
         self.menu.open_under(self)
 
     def _picked(self, value):

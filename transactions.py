@@ -23,9 +23,10 @@ def rename_in_transactions(transactions, key, old, new):
     return [{**entry, key: new} if entry.get(key) == old else entry for entry in transactions]
 
 def replace_category(transactions, old_name, category):
-    # An edited category swapped into every transaction that used it #
+    # An edited category swapped into every transaction that used it, or that already used its new name (a merge) #
+    names = (old_name, category["name"])
     return [
-        {**entry, "category": category} if entry.get("category") and entry["category"]["name"] == old_name else entry
+        {**entry, "category": category} if entry.get("category") and entry["category"]["name"] in names else entry
         for entry in transactions
     ]
 

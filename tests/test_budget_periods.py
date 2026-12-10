@@ -4,6 +4,7 @@ import pytest
 
 from budget_periods import (
     carry_over_choice,
+    category_totals,
     format_money,
     format_period,
     format_range,
@@ -23,13 +24,10 @@ from budget_periods import (
     weekly_max_for,
     weekly_period_start,
 )
+from helpers import make_entry
 
 FOOD = {"name": "Food", "color": [1, 0.6, 0.2, 1]}
 GAS = {"name": "Gas", "color": [0.3, 0.6, 0.9, 1]}
-
-
-def make_entry(amount, timestamp, category=None):
-    return {"amount": amount, "timestamp": timestamp, "category": category, "note": None}
 
 
 def make_settings(mode="monthly", start_day=1, start_weekday=0, weekly_max_history=None,
@@ -574,18 +572,18 @@ def test_pending_carry_over_is_last_week_until_answered():
     settings = make_settings("weekly", weekly_max_history=WEEKLY_MAX_100)
     transactions = [make_entry(60.0, datetime(2026, 10, 13))]
 
-    last, current = pending_carry_over(transactions, settings, datetime(2026, 10, 22))
+    last, current = pending_carry_over(history_periods(transactions, settings, datetime(2026, 10, 22)), settings["mode"])
     assert (last["start"], last["carry_over"]["amount"]) == (OCT_12, 40.0)
     assert current["start"] == OCT_19
 
     settings["carry_overs"] = [answer(OCT_12, OCT_19, carried=False)]
-    assert pending_carry_over(transactions, settings, datetime(2026, 10, 22)) is None
+    assert pending_carry_over(history_periods(transactions, settings, datetime(2026, 10, 22)), settings["mode"]) is None
 
 
 def test_pending_carry_over_offers_to_subtract_an_overspend():
     settings = make_settings("weekly", weekly_max_history=WEEKLY_MAX_100)
 
-    last, current = pending_carry_over([make_entry(160.0, datetime(2026, 10, 13))], settings, datetime(2026, 10, 22))
+    last, current = pending_carry_over(history_periods([make_entry(160.0, datetime(2026, 10, 13))], settings, datetime(2026, 10, 22)), settings["mode"])
 
     assert last["carry_over"] == {"amount": -60.0, "over": True, "carried": False, "answered": False}
 
@@ -594,14 +592,14 @@ def test_pending_carry_over_skips_weeks_on_budget_or_without_a_max():
     on_budget = [make_entry(100.0, datetime(2026, 10, 13))]
     under = [make_entry(60.0, datetime(2026, 10, 13))]
 
-    assert pending_carry_over(on_budget, make_settings("weekly", weekly_max_history=WEEKLY_MAX_100), datetime(2026, 10, 22)) is None
-    assert pending_carry_over(under, make_settings("weekly"), datetime(2026, 10, 22)) is None
+    assert pending_carry_over(history_periods(on_budget, make_settings("weekly", weekly_max_history=WEEKLY_MAX_100), datetime(2026, 10, 22)), "weekly") is None
+    assert pending_carry_over(history_periods(under, make_settings("weekly"), datetime(2026, 10, 22)), "weekly") is None
 
 
 def test_pending_carry_over_in_monthly_mode_is_last_month():
     settings = make_settings(weekly_max_history=[{"from": datetime(2026, 9, 1), "amount": 100.0}])
 
-    last, current = pending_carry_over([make_entry(300.0, datetime(2026, 9, 3))], settings, datetime(2026, 10, 22))
+    last, current = pending_carry_over(history_periods([make_entry(300.0, datetime(2026, 9, 3))], settings, datetime(2026, 10, 22)), settings["mode"])
 
     assert (last["start"], last["carry_over"]["amount"]) == (datetime(2026, 9, 1), 100.0)
     assert len(current["weeks"]) == 4
@@ -610,11 +608,12 @@ def test_pending_carry_over_in_monthly_mode_is_last_month():
 def test_week_summary_includes_carried_in_budget():
     settings = make_settings("weekly", weekly_max_history=WEEKLY_MAX_100, carry_overs=[answer(OCT_12, OCT_19)])
 
-    week = week_summary([make_entry(60.0, datetime(2026, 10, 13))], settings, OCT_19, datetime(2026, 10, 22))
+    week = week_summary(history_periods([make_entry(60.0, datetime(2026, 10, 13))], settings, datetime(2026, 10, 22)), OCT_19)
 
     assert week["carried_in"] == 40.0
     assert week["left"] == 140.0
-    assert week_summary([], settings, datetime(2026, 1, 5), datetime(2026, 10, 22))["start"] == datetime(2026, 1, 5)
+    january = datetime(2026, 1, 5)
+    assert week_summary(history_periods([], settings, datetime(2026, 10, 22), since=january), january)["start"] == datetime(2026, 1, 5)
 
 
 ## FORMATTING ##
@@ -729,7 +728,7 @@ def test_last_months_leftover_is_added_to_the_whole_month_with_a_monthly_max():
 def test_a_month_ending_under_its_monthly_max_offers_to_carry_over():
     transactions = [make_entry(300.0, datetime(2026, 9, 3))]
 
-    pending = pending_carry_over(transactions, monthly_max_settings(), datetime(2026, 10, 2))
+    pending = pending_carry_over(history_periods(transactions, monthly_max_settings(), datetime(2026, 10, 2)), "monthly")
 
     assert pending is not None
     assert pending[0]["carry_over"]["amount"] == 100.0
@@ -762,3 +761,42 @@ def test_weekly_mode_weeks_have_no_months_left():
     period = history_periods([], settings, datetime(2026, 10, 10))[-1]
 
     assert all("month_left" not in week for week in period["weeks"])
+
+
+## ADDING UP TO THE CENT ##
+
+@pytest.mark.parametrize("max_per", ["week", "month"])
+def test_spending_exactly_the_max_is_not_over_it(max_per):
+    # 0.1 + 0.2 is a tiny bit more than 0.3 #
+    from storage import decode_budget_settings
+    changes = [{"from": "2026-10-01", "amount": 0.3}]
+    settings = decode_budget_settings({"max_per": max_per, "weekly_max_history": changes, "monthly_max_history": changes})
+    entries = [make_entry(0.1, datetime(2026, 10, 1)), make_entry(0.2, datetime(2026, 10, 2))]
+
+    period = history_periods(entries, settings, datetime(2026, 10, 3))[-1]
+
+    assert period["weeks"][0]["spent"] == 0.3
+    assert str(period["weeks"][0]["left"]) == "0.0"     # Not "-0.0", which would read "$-0.00" #
+
+
+def test_a_category_refunded_in_full_has_nothing_left_in_it():
+    entries = [make_entry(amount, datetime(2026, 10, 1), FOOD) for amount in (0.1, 0.2, -0.3)]
+
+    assert category_totals(entries)[0]["amount"] == 0
+
+
+def test_format_money_never_shows_a_minus_on_nothing():
+    assert format_money(-0.001) == "$0.00"
+
+
+@pytest.mark.parametrize("mode", ["monthly", "weekly"])
+def test_history_counts_each_transaction_once_whatever_order_they_were_saved_in(mode):
+    moments = [datetime(2026, 10, 5), datetime(2026, 8, 31, 23, 59), datetime(2026, 9, 1), datetime(2026, 10, 4, 23, 59), datetime(2026, 9, 7)]
+    entries = [make_entry(2.0 ** i, moment) for i, moment in enumerate(moments)]
+
+    periods = history_periods(entries, make_settings(mode), datetime(2026, 10, 22))
+
+    for period in periods:
+        inside = [entry["amount"] for entry in entries if period["start"] <= entry["timestamp"] < period["end"]]
+        assert period["spent"] == sum(inside) == sum(category["amount"] for category in period["categories"])
+    assert sum(period["spent"] for period in periods) == 31

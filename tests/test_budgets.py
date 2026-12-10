@@ -2,9 +2,7 @@ from datetime import datetime
 
 from budgets import (
     add_budget,
-    budget_names,
     budget_of,
-    find_budget,
     for_budget,
     name_problem,
     rename_budget,
@@ -14,11 +12,6 @@ from budgets import (
 
 HOME = {"name": "Home", "color": [0.3, 0.6, 0.9, 1], "settings": {"mode": "monthly"}}
 TRIP = {"name": "Trip", "color": None, "settings": {"mode": "weekly"}}
-
-
-def test_find_budget_ignores_case():
-    assert find_budget([HOME, TRIP], "trip") is TRIP
-    assert find_budget([HOME, TRIP], "Work") is None
 
 
 def test_name_problem_rejects_blank_names():
@@ -46,7 +39,7 @@ def test_add_budget_returns_a_new_list_at_the_end():
 def test_rename_budget_keeps_its_place_and_settings():
     renamed = rename_budget([HOME, TRIP], "Home", "House")
 
-    assert budget_names(renamed) == ["House", "Trip"]
+    assert [budget["name"] for budget in renamed] == ["House", "Trip"]
     assert renamed[0]["settings"] is HOME["settings"]
     assert HOME["name"] == "Home"
 

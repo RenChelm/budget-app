@@ -5,7 +5,10 @@ from kivy.uix.button import Button
 from kivy.uix.stencilview import StencilView
 from kivy.metrics import dp
 
-from ui.identifiers.name_select_popup import NAME_KINDS, NameSelectPopup, fit_text, name_color, show_color
+from named_lists import NAME_KINDS, name_color
+from ui.buttons.flat_button import show_color
+from ui.common.layout import shorten_text
+from ui.identifiers.name_select_popup import NameSelectPopup
 
 ROW_HEIGHT = dp(44)
 ROW_SPACING = dp(10)
@@ -20,7 +23,6 @@ class AdvancedToggle(Button):
             text="Advanced",
             background_normal="",
             background_color=(1, 1, 1, 0.08),
-            color=(1, 1, 1, 1),
             padding=[0, 0, dp(22), 0],      # Room for the chevron right of the text #
             **kwargs
         )
@@ -72,7 +74,7 @@ class AdvancedSection(BoxLayout):
         fields = BoxLayout(orientation="vertical", size_hint_y=None, spacing=ROW_SPACING, padding=[0, ROW_SPACING, 0, 0])
         self.choice_btns = {}
         for kind in NAME_KINDS:
-            btn = fit_text(Button(size_hint_y=None, height=ROW_HEIGHT, color=(1, 1, 1, 1)))
+            btn = shorten_text(Button(size_hint_y=None, height=ROW_HEIGHT))
             btn.bind(on_release=lambda inst, k=kind: self.open_picker(k))
             self.choice_btns[kind] = btn
             fields.add_widget(btn)
@@ -126,5 +128,4 @@ class AdvancedSection(BoxLayout):
         self.choice_btns[kind].text = f"{label}: {name}" if name else f"Select {label}"
 
         # Takes the name's color like the category button does #
-        saved = getattr(self.app, "saved_names", {}).get(kind, [])
-        show_color(self.choice_btns[kind], name_color(saved, name))
+        show_color(self.choice_btns[kind], name_color(self.app.saved_names[kind], name))

@@ -4,10 +4,11 @@ from kivy.uix.label import Label
 from kivy.graphics import Color, RoundedRectangle, Line
 from kivy.metrics import dp, sp
 
-from budget_periods import format_range
+from budget_periods import format_money, format_range
+from ui.common.layout import fill_text
 from ui.history.carry_over_button import CarryOverButton
 from ui.common.color_utils import contrast_color
-from ui.transactions.entry_row import BORDER_WIDTH, BORDER_RADIUS
+from ui.theme import BORDER_RADIUS, BORDER_WIDTH
 
 UNCATEGORIZED_COLOR = (0.5, 0.5, 0.5, 1)    # Neutral gray; the main list's uncategorized green blends into the background
 EMPTY_COLOR = (1, 1, 1, 0.08)               # Faint fill for weeks with nothing spent
@@ -94,7 +95,7 @@ class WeekRow(ButtonBehavior, FloatLayout):
         if status == "upcoming":
             spent_text, detail_text, status_text = "", "Upcoming", ""
         else:
-            spent_text = f"${week['spent']:.2f}"
+            spent_text = format_money(week["spent"])
 
             if top is None:
                 detail_text = "No spending"
@@ -157,7 +158,7 @@ class WeekRow(ButtonBehavior, FloatLayout):
             shorten_from="right",
             color=self.text_color
         )
-        label.bind(size=lambda inst, val: setattr(inst, "text_size", inst.size))
+        fill_text(label)
         self.add_widget(label)
         return label
 

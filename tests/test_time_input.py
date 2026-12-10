@@ -7,6 +7,7 @@ from kivy.tests.common import UnitTestTouch
 
 import ui.inputs.time_input as time_input
 from ui.inputs.time_input import TimeInput
+from ui.inputs import picker_input
 
 
 ## PARSING ##
@@ -80,7 +81,7 @@ def test_field_that_started_blank_stays_blank(kivy_window):
 @pytest.fixture
 def fake_android(monkeypatch):
     shown = []
-    monkeypatch.setattr(time_input, "platform", "android")
+    monkeypatch.setattr(picker_input, "platform", "android")
     monkeypatch.setattr(time_input, "_TimeSetListener", lambda callback: callback, raising=False)
     monkeypatch.setattr(time_input, "_show_time_picker", lambda initial, listener: shown.append((initial, listener)), raising=False)
     return shown
@@ -108,13 +109,13 @@ def test_tap_on_android_opens_picker_on_now_instead_of_keyboard(placed_box, fake
 def test_picker_opens_on_the_time_already_entered(placed_box, fake_android):
     placed_box.set_time(time(9, 30))
 
-    placed_box.open_time_picker()
+    placed_box.open_picker()
 
     assert fake_android[0][0] == time(9, 30)
 
 
 def test_picking_a_time_fills_the_field(placed_box, fake_android):
-    placed_box.open_time_picker()
+    placed_box.open_picker()
     _, on_time_set = fake_android[0]
 
     on_time_set(21, 5)
@@ -127,7 +128,7 @@ def test_picking_a_time_fills_the_field(placed_box, fake_android):
 def test_tap_on_desktop_is_handled_as_typing(placed_box, fake_android, monkeypatch):
     from kivy.uix.textinput import TextInput
 
-    monkeypatch.setattr(time_input, "platform", "linux")
+    monkeypatch.setattr(picker_input, "platform", "linux")
     monkeypatch.setattr(TextInput, "on_touch_down", lambda self, touch: "typing")
 
     assert placed_box.on_touch_down(UnitTestTouch(100, 20)) == "typing"

@@ -40,7 +40,9 @@ sys.path.insert(0, PROJECT_DIR)
 
 from budget_periods import history_periods, set_carry_over          # noqa: E402
 from budgets import for_budget                                      # noqa: E402
+from named_lists import DEFAULT_CATEGORIES                          # noqa: E402
 from storage import DEFAULT_BUDGET_SETTINGS, write_json             # noqa: E402
+from transactions import refund_for                                 # noqa: E402
 
 DATA_FILES = [
     "transactions.json", "categories.json", "budget.json", "colors.json",
@@ -50,11 +52,7 @@ APP_PACKAGE = "org.ren.budgetapp"
 
 ## IDENTIFIERS ##
 
-FOOD = {"name": "Food", "color": [1, 0.6, 0.2, 1]}
-ENTERTAINMENT = {"name": "Entertainment", "color": [0.6, 0.4, 0.9, 1]}
-APPAREL = {"name": "Apparel", "color": [0.9, 0.4, 0.7, 1]}
-HOME = {"name": "Home Goods", "color": [0.3, 0.6, 0.9, 1]}
-OTHER = {"name": "Other", "color": [0.6, 0.6, 0.6, 1]}
+FOOD, ENTERTAINMENT, APPAREL, HOME, OTHER = DEFAULT_CATEGORIES
 GAS = {"name": "Gas", "color": [0.9, 0.3, 0.3, 1]}
 COFFEE = {"name": "Coffee", "color": [0.7, 0.5, 0.3, 1]}
 SUBSCRIPTIONS = {"name": "Subscriptions", "color": [0.21, 0.83, 0.77, 1]}       # From the color wheel #
@@ -190,10 +188,6 @@ class Maker:
                     yield day
             day += timedelta(days=1)
 
-def refund(entry, amount):
-    note = entry.get("note")
-    return {**entry, "amount": -amount, "note": f"Refund: {note}" if note else "Refund"}
-
 def midnight(moment):
     return datetime(moment.year, moment.month, moment.day)
 
@@ -271,10 +265,10 @@ def build(now, seed, old_format=False):
     # Money coming in, refunds (full and partial), and a refund of something left out of the budget #
     purchases = [entry for entry in transactions if entry["amount"] > 20 and entry["category"] in (APPAREL, HOME, ENTERTAINMENT)]
     for entry in rng.sample(purchases, min(4, len(purchases))):
-        transactions.append(refund(entry, entry["amount"] if rng.random() < 0.5 else round(entry["amount"] / 3, 2)))
+        transactions.append(refund_for(entry, entry["amount"] if rng.random() < 0.5 else round(entry["amount"] / 3, 2)))
     left_out = [entry for entry in transactions if not entry["in_budget"] and entry["amount"] > 0]
     if left_out:
-        transactions.append(refund(left_out[0], left_out[0]["amount"]))
+        transactions.append(refund_for(left_out[0], left_out[0]["amount"]))
     for weeks_ago in (1, 5, 11):
         day = today - timedelta(weeks=weeks_ago, days=2)
         transactions.append({

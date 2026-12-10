@@ -117,7 +117,8 @@ def test_amount_sits_top_left_a_bit_under_half_the_rows_height(entry_row):
 
 
 def test_short_note_sits_top_right_at_its_own_size_on_one_line(entry_row):
-    from ui.transactions.entry_row import BORDER_WIDTH, NOTE_FONT_SIZE, TEXT_INSET
+    from ui.theme import BORDER_WIDTH
+    from ui.transactions.entry_row import NOTE_FONT_SIZE, TEXT_INSET
     from ui.transactions.entry_row import lines_shown
 
     laid_out(entry_row, note="Lunch")
@@ -133,7 +134,8 @@ def test_short_note_sits_top_right_at_its_own_size_on_one_line(entry_row):
 
 
 def test_note_too_long_to_fit_is_drawn_as_small_as_the_retailer_and_cut_after_two_lines(entry_row):
-    from ui.transactions.entry_row import BORDER_WIDTH, NAME_FONT_SIZE, lines_shown
+    from ui.theme import BORDER_WIDTH
+    from ui.transactions.entry_row import NAME_FONT_SIZE, lines_shown
 
     entry_row.retailer_text = "from Target"
     laid_out(entry_row, note="Lunch with the whole team after the quarterly planning meeting downtown, then coffee and dessert")
@@ -210,7 +212,8 @@ def test_note_gets_bigger_without_a_retailer_and_brand_under_it(entry_row):
 
 
 def test_in_between_note_and_names_fit_in_the_row(entry_row):
-    from ui.transactions.entry_row import BORDER_WIDTH, NAME_FONT_SIZE, NOTE_FONT_SIZE
+    from ui.theme import BORDER_WIDTH
+    from ui.transactions.entry_row import NAME_FONT_SIZE, NOTE_FONT_SIZE
 
     entry_row.retailer_text, entry_row.brand_text = "from Target", "by Nike"
     laid_out(entry_row, note="Lunch with Sam")
@@ -221,7 +224,7 @@ def test_in_between_note_and_names_fit_in_the_row(entry_row):
 
 
 def test_date_is_centered_against_the_rows_top_edge(entry_row):
-    from ui.transactions.entry_row import BORDER_WIDTH
+    from ui.theme import BORDER_WIDTH
 
     label = laid_out(entry_row).timestamp_label
 
@@ -241,7 +244,7 @@ def test_text_follows_the_row_as_it_scrolls(entry_row):
 
 
 def test_not_in_budget_mark_sits_bottom_center_at_the_dates_size(entry_row):
-    from ui.transactions.entry_row import BORDER_WIDTH
+    from ui.theme import BORDER_WIDTH
 
     entry_row.in_budget = False
     label = laid_out(entry_row).not_in_budget_label
@@ -284,7 +287,8 @@ def test_retailer_and_brand_sit_on_the_right_smaller_than_a_one_line_note(entry_
 
 @pytest.mark.parametrize("note", ["Lunch", "Lunch with the whole team after the quarterly planning meeting downtown, then coffee and dessert"])
 def test_retailer_and_brand_hug_the_notes_last_line_and_fit_in_the_row(entry_row, note):
-    from ui.transactions.entry_row import BORDER_WIDTH, lines_shown
+    from ui.theme import BORDER_WIDTH
+    from ui.transactions.entry_row import lines_shown
 
     entry_row.retailer_text, entry_row.brand_text = "from Target", "by Nike"
     laid_out(entry_row, note=note)
@@ -296,7 +300,7 @@ def test_retailer_and_brand_hug_the_notes_last_line_and_fit_in_the_row(entry_row
 
 
 def test_without_a_note_the_retailer_moves_up_and_stops_short_of_the_date(entry_row):
-    from ui.transactions.entry_row import BORDER_WIDTH
+    from ui.theme import BORDER_WIDTH
 
     entry_row.retailer_text, entry_row.brand_text = "from The Extremely Long Named Department Store Outlet", "by Nike"
     laid_out(entry_row, note="")

@@ -1,7 +1,15 @@
+from bisect import bisect_right
 from calendar import monthrange
 from datetime import datetime, timedelta
 
 from transactions import in_budget
+
+## MONEY ##
+
+def to_cents(amount):
+    # Adding amounts up can leave a tiny fraction of a cent (0.1 + 0.2 is a bit over 0.3), which would count as over budget #
+    # Adding 0 turns -0.0 into 0.0, so nothing left never reads as "-0.00" #
+    return round(amount, 2) + 0
 
 ## PERIOD BOUNDARIES (MONTHLY: PERIODS START ON A DAY OF THE MONTH) ##
 
@@ -68,6 +76,13 @@ def weekly_max_for(start, weekly_max_history):
     applicable = [change for change in weekly_max_history if change["from"] <= start]
     return (applicable[-1] if applicable else weekly_max_history[0])["amount"]
 
+def with_maxes(settings, start, weekly_max, long_week_max, **other):
+    # A copy of a budget's settings with these maxes from the period starting at `start` on, leaving earlier periods' as they were #
+    # The monthly max (monthly mode's other choice) is only changed if it's given as `monthly_max` #
+    maxes = {"weekly_max": weekly_max, "long_week_max": long_week_max, **other}
+    histories = {f"{key}_history": amount for key, amount in maxes.items()}
+    return {**settings, **{key: set_weekly_max(settings[key], start, amount) for key, amount in histories.items()}}
+
 def set_weekly_max(weekly_max_history, start, amount):
     if weekly_max_for(start, weekly_max_history) == amount:
         return weekly_max_history
@@ -94,9 +109,9 @@ def set_carry_over(carry_overs, mode, start, end, over, carried):
 def _carry_over(span, oldest, settings):
     # Offered once a week/period has finished above or below budget, as long as tracking had begun #
     # The amount is worked out live, so adding a missed transaction later changes what carries over #
-    if span["status"] != "past" or span["left"] is None or round(span["left"], 2) == 0 or oldest >= span["end"]:
+    if span["status"] != "past" or span["left"] is None or span["left"] == 0 or oldest >= span["end"]:
         return None
-    amount = round(span["left"], 2)  # Negative when overspent #
+    amount = span["left"]  # Negative when overspent #
     choice = carry_over_choice(settings["carry_overs"], settings["mode"], span["start"], span["end"], amount < 0)
     return {"amount": amount, "over": amount < 0, "carried": choice is True, "answered": choice is not None}
 
@@ -122,7 +137,7 @@ def category_totals(entries):
         name = category["name"] if category else None
         if name not in totals:
             totals[name] = {"name": name, "color": category["color"] if category else None, "amount": 0}
-        totals[name]["amount"] += entry["amount"]
+        totals[name]["amount"] = to_cents(totals[name]["amount"] + entry["amount"])
 
     return sorted(totals.values(), key=lambda total: total["amount"], reverse=True)
 
@@ -132,14 +147,14 @@ def name_totals(entries, key):
     for entry in entries:
         name = entry.get(key)
         if name:
-            totals[name] = totals.get(name, 0) + entry["amount"]
+            totals[name] = to_cents(totals.get(name, 0) + entry["amount"])
 
     return [{"name": name, "amount": amount} for name, amount in sorted(totals.items(), key=lambda item: item[1], reverse=True)]
 
 def summarize_week(transactions, start, end, weekly_max, now, carried_in=0):
     # Transactions left out of the budget don't count toward any of it #
     entries = [entry for entry in transactions if start <= entry["timestamp"] < end and in_budget(entry)]
-    spent = sum(entry["amount"] for entry in entries)
+    spent = to_cents(sum(entry["amount"] for entry in entries))
 
     totals = category_totals(entries)
     top = totals[0] if totals else None
@@ -162,7 +177,7 @@ def summarize_week(transactions, start, end, weekly_max, now, carried_in=0):
         "weekly_max": weekly_max,
         "carried_in": carried_in,
         "budget": budget,
-        "left": budget - spent if budget is not None else None,
+        "left": to_cents(budget - spent) if budget is not None else None,
         "days_left": (end - today).days if status == "current" else 0,
         "top_category": top,
         "top_share": min(top["amount"] / spent, 1) if top else 0,
@@ -182,9 +197,19 @@ def _month_weeks(transactions, bounds, month_budget, now):
         week = summarize_week(transactions, ws, we, remaining, now)
         week["month_budget"] = month_budget
         week["carry_over"] = None
-        spent_before += week["spent"]
+        spent_before = to_cents(spent_before + week["spent"])
         weeks.append(week)
     return weeks
+
+def _by_period(transactions, bounds):
+    # Each period's own transactions, in the order they were in, sorted out in one pass over the list #
+    starts = [start for start, _ in bounds]
+    groups = [[] for _ in bounds]
+    for entry in transactions:
+        i = bisect_right(starts, entry["timestamp"]) - 1
+        if i >= 0 and entry["timestamp"] < bounds[i][1]:
+            groups[i].append(entry)
+    return groups
 
 def history_periods(transactions, settings, now, since=None):
     # Every period from the one holding the oldest transaction (or `since`, if earlier) through the current one #
@@ -195,10 +220,15 @@ def history_periods(transactions, settings, now, since=None):
     weekly = settings["mode"] == "weekly"
     per_month = monthly_max_on(settings)
 
-    periods = []
-    carry = 0  # What was left of the last week (weekly mode) or period (monthly mode), if it's being added on #
+    period_spans = []
     while start <= current:
         end = period_bounds(start, settings)[1]
+        period_spans.append((start, end))
+        start = end
+
+    periods = []
+    carry = 0  # What was left of the last week (weekly mode) or period (monthly mode), if it's being added on #
+    for (start, end), in_period in zip(period_spans, _by_period(transactions, period_spans)):
         weekly_max = weekly_max_for(start, settings["weekly_max_history"])
         long_week_max = weekly_max_for(start, settings["long_week_max_history"])
         monthly_max = weekly_max_for(start, settings.get("monthly_max_history", [])) if per_month else None
@@ -209,32 +239,32 @@ def history_periods(transactions, settings, now, since=None):
         if per_month:
             weekly_max = None
             month_budget = monthly_max + carry if monthly_max is not None else None
-            weeks = _month_weeks(transactions, bounds, month_budget, now)
+            weeks = _month_weeks(in_period, bounds, month_budget, now)
         else:
             weeks = []
             for ws, we in bounds:
                 if weekly:
-                    week = summarize_week(transactions, ws, we, weekly_max, now, carry)
+                    week = summarize_week(in_period, ws, we, weekly_max, now, carry)
                     week["carry_over"] = _carry_over(week, oldest, settings)
                     carry = _carried(week)
                 else:
                     # The last week can be 8-10 days long and may have its own max #
                     use_long = (we - ws).days > 7 and weekly_max is not None and long_week_max is not None
-                    week = summarize_week(transactions, ws, we, long_week_max if use_long else weekly_max, now, share)
+                    week = summarize_week(in_period, ws, we, long_week_max if use_long else weekly_max, now, share)
                     week["carry_over"] = None
                 weeks.append(week)
 
         # Weekly mode's months only group weeks, so moving money between weeks never changes the total, even into #
         # a month's first week; the overspend or leftover already counts where it happened. Monthly mode's month #
         # is the budget itself, so last month's amount added or subtracted does change it #
-        spent = sum(week["spent"] for week in weeks)
+        spent = to_cents(sum(week["spent"] for week in weeks))
         incoming = 0 if weekly else sum(week["carried_in"] for week in weeks)
         if per_month:
             incoming = carry if monthly_max is not None else 0
             budget = month_budget
         else:
             budget = sum(week["weekly_max"] for week in weeks) + incoming if weekly_max is not None else None
-        entries = [entry for entry in transactions if start <= entry["timestamp"] < end and in_budget(entry)]
+        entries = [entry for entry in in_period if in_budget(entry)]
         period = {
             "start": start,
             "end": end,
@@ -245,7 +275,7 @@ def history_periods(transactions, settings, now, since=None):
             "spent": spent,
             "budget": budget,
             "carried_in": incoming,
-            "left": budget - spent if budget is not None else None,
+            "left": to_cents(budget - spent) if budget is not None else None,
             "weeks": weeks,
             "categories": category_totals(entries),
             "retailers": name_totals(entries, "retailer"),
@@ -263,22 +293,20 @@ def history_periods(transactions, settings, now, since=None):
             carry = _carried(period)
 
         periods.append(period)
-        start = end
     return periods
 
-def week_summary(transactions, settings, start, now):
+def week_summary(periods, start):
     # One week's summary taken from the full history, so it includes any carried-over budget #
-    for period in history_periods(transactions, settings, now, since=start):
+    for period in periods:
         for week in period["weeks"]:
             if week["start"] == start:
                 return week
     return None
 
-def pending_carry_over(transactions, settings, now):
+def pending_carry_over(periods, mode):
     # The week (weekly mode) or period (monthly mode) that just ended over or under budget and hasn't been asked about, #
     # paired with the current one it would be added to #
-    periods = history_periods(transactions, settings, now)
-    if settings["mode"] == "weekly":
+    if mode == "weekly":
         spans = [week for period in periods for week in period["weeks"] if week["status"] != "upcoming"]
     else:
         spans = periods
@@ -290,6 +318,7 @@ def pending_carry_over(transactions, settings, now):
 ## FORMATTING ##
 
 def format_money(amount):
+    amount = to_cents(amount)
     return f"-${-amount:.2f}" if amount < 0 else f"${amount:.2f}"
 
 def format_range(start, end, with_year=False):

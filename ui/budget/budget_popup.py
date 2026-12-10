@@ -2,14 +2,16 @@ from datetime import datetime, timedelta
 
 from kivy.core.window import Window
 from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.metrics import dp, sp
 
-from budgets import find_budget, name_problem, settings_for
+from budgets import name_problem, settings_for
+from named_lists import find_entry
 from storage import DEFAULT_BUDGET_SETTINGS
-from ui.common.expanding_popup import POPUP_CHROME, ExpandingPopup
+from ui.buttons.flat_button import wide_button
+from ui.common.expanding_popup import POPUP_CHROME, ExpandingPopup, form_layout
+from ui.common.layout import fill_text
 from ui.identifiers.category_edit_popup import ColorChooser
 from ui.inputs.text_box import TextBox
 from budget_periods import (
@@ -47,7 +49,7 @@ class BudgetPopup(ExpandingPopup):
         self.on_saved = on_saved
         self.budget = None if new else (budget or self.app.current_budget)
 
-        existing = None if new else find_budget(self.app.budgets, self.budget)
+        existing = None if new else find_entry(self.app.budgets, self.budget)
         self.saved_color = existing.get("color") if existing else None
         settings = dict(DEFAULT_BUDGET_SETTINGS) if new else settings_for(self.app.budgets, self.budget)
         self.settings = settings
@@ -55,8 +57,6 @@ class BudgetPopup(ExpandingPopup):
         self.saved_weekly_max = weekly_max_for(current_start, settings["weekly_max_history"])
         self.saved_long_week_max = weekly_max_for(current_start, settings["long_week_max_history"])
         saved_monthly_max = weekly_max_for(current_start, settings["monthly_max_history"])
-
-        layout = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(10))
 
         ## NAME AND COLOR (THE SAME CHOICES AS A RETAILER'S OR BRAND'S, WITH THE COLOR OPTIONAL) ##
 
@@ -98,7 +98,7 @@ class BudgetPopup(ExpandingPopup):
         # Monthly mode can instead have one max for the whole month, in place of the weekly maxes #
         self.max_per_choice = ChoiceRow(MAX_PER_LABELS, value=settings["max_per"])
         self.max_per_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
-        self.max_per_row.add_widget(Label(text="Max per", size_hint_x=None, width=dp(64), color=(1, 1, 1, 1)))
+        self.max_per_row.add_widget(Label(text="Max per", size_hint_x=None, width=dp(64)))
         self.max_per_row.add_widget(self.max_per_choice)
 
         self.monthly_max_input_box = NumberInput(
@@ -118,22 +118,13 @@ class BudgetPopup(ExpandingPopup):
         self.mode_section = BoxLayout(orientation="vertical", spacing=dp(10), size_hint_y=None)
 
         # Live preview of the period the start day produces; the end date is derived, not entered #
-        self.period_label = Label(text="", color=(1, 1, 1, 1), halign="center", valign="middle", size_hint_y=None, height=dp(44))
-        self.period_label.bind(size=lambda inst, val: setattr(inst, "text_size", inst.size))
+        self.period_label = fill_text(Label(halign="center", valign="middle", size_hint_y=None, height=dp(44)))
         self.start_day_input_box.bind(text=lambda inst, val: self.update_period_preview())
         self.weekday_choice.bind(value=lambda inst, val: self.update_period_preview())
         self.mode_choice.bind(value=lambda inst, val: self.show_mode())
         self.max_per_choice.bind(value=lambda inst, val: self.show_mode())
 
-        self.save_btn = Button(
-            text="Save",
-            size_hint_y=None,
-            height=SAVE_HEIGHT,
-            background_normal="",
-            background_color=(0.51765, 0.878, 0.737, 1),
-            color=(0, 0, 0, 1)
-        )
-        self.save_btn.bind(on_release=lambda x: self.save_budget())
+        self.save_btn = wide_button("Save", self.save_budget, height=SAVE_HEIGHT)
 
         # Everything but Save scrolls #
         self.form = BoxLayout(orientation="vertical", spacing=dp(10), size_hint_y=None)
@@ -144,13 +135,9 @@ class BudgetPopup(ExpandingPopup):
         self.scroll = ScrollView(do_scroll_x=False, bar_width=dp(3))
         self.scroll.add_widget(self.form)
 
-        layout.add_widget(self.scroll)
-        layout.add_widget(self.save_btn)
-        self.layout = layout
-
+        self.layout = form_layout(self.scroll, self.save_btn)
         self.title = "New Budget" if new else "Edit Budget"
-        self.title_color = (1, 1, 1, 1)
-        self.content = layout
+        self.content = self.layout
         self.size_hint_x = 0.85
         self.form.bind(height=self._fit)
         Window.bind(height=self._fit)
@@ -158,7 +145,7 @@ class BudgetPopup(ExpandingPopup):
         self.show_mode()
 
     def _make_label(self, text):
-        return Label(text=text, size_hint_y=None, height=dp(20), color=(1, 1, 1, 1))
+        return Label(text=text, size_hint_y=None, height=dp(20))
 
     def show_mode(self):
         if self.mode_choice.value == "weekly":
@@ -245,19 +232,20 @@ class BudgetPopup(ExpandingPopup):
         if parsed is None:
             return
         changes, weekly_max, long_week_max, monthly_max = parsed
-        extra = {} if monthly_max is NOT_GIVEN else {"monthly_max": monthly_max}
+        everything = {"changes": changes, "weekly_max": weekly_max, "long_week_max": long_week_max}
+        if monthly_max is not NOT_GIVEN:
+            everything["monthly_max"] = monthly_max
 
-        # A new budget is added, then given its settings. A budget being changed gets its settings first, then its #
-        # new name or color; renaming onto another budget's name merges the two as in the other lists, and the #
-        # budget renamed onto keeps its own settings #
+        # Everything is saved in one go. A budget being changed gets its settings first, then its new name or color; #
+        # renaming onto another budget's name merges the two as in the other lists, and the budget renamed onto keeps #
+        # its own settings #
         color = self.colors.picked
         if self.new:
-            self.app.create_budget(name, color, show=False)
-            self.app.update_budget(changes, weekly_max, long_week_max, budget=name, **extra)
+            self.app.create_budget(name, color, show=False, changes=everything)
+        elif name != self.budget or color != self.saved_color:
+            name = self.app.edit_budget(self.budget, name, color, changes=everything)
         else:
-            self.app.update_budget(changes, weekly_max, long_week_max, budget=self.budget, **extra)
-            if name != self.budget or color != self.saved_color:
-                name = self.app.edit_budget(self.budget, name, color)
+            self.app.update_budget(budget=self.budget, **everything)
 
         self.dismiss()
         if self.on_saved is not None:

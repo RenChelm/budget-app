@@ -7,42 +7,12 @@ import pytest
 from kivy.clock import Clock
 from kivy.metrics import dp
 from kivy.tests.common import UnitTestTouch
-from kivy.uix.modalview import ModalView
 
 import ui.transactions.advanced_section as advanced_section
 from ui.transactions.add_transaction_popup import AddTransactionPopup
 from ui.transactions.advanced_section import AdvancedSection
 from ui.transactions.edit_transaction_popup import EditTransactionPopup
-from storage import SavedData
-
-
-class FakeApp(SavedData):
-    def __init__(self, tmp_path):
-        self.saved_amounts = []
-        self.budgets = [{"name": "Budget", "settings": {}}]
-        self.current_budget = "Budget"
-        self.transactions_file = str(tmp_path / "transactions.json")
-        self.selected_category = None
-        self.errors = []
-        self.update_display_calls = 0
-        self.shown_weeks = []
-
-    def show_error(self, message):
-        self.errors.append(message)
-
-    def update_display(self):
-        self.update_display_calls += 1
-
-    def show_week_of(self, moment):
-        self.shown_weeks.append(moment)
-
-
-@pytest.fixture(autouse=True)
-def close_popups(kivy_window):
-    yield
-    for widget in list(kivy_window.children):
-        if isinstance(widget, ModalView):
-            widget.dismiss(animation=False)
+from helpers import FakeFormApp
 
 
 @pytest.fixture
@@ -92,7 +62,7 @@ def save_button(popup):
 
 
 def opened_add_popup(tmp_path):
-    popup = AddTransactionPopup(FakeApp(tmp_path))
+    popup = AddTransactionPopup(FakeFormApp(tmp_path))
     popup.open(animation=False)
     settle()
     return popup
@@ -101,7 +71,7 @@ def opened_add_popup(tmp_path):
 ## CLOSED BY DEFAULT ##
 
 def test_add_popup_starts_with_advanced_closed(tmp_path, kivy_window):
-    popup = AddTransactionPopup(FakeApp(tmp_path))
+    popup = AddTransactionPopup(FakeFormApp(tmp_path))
 
     assert popup.advanced.expanded is False
     assert popup.advanced.reveal.height == 0
@@ -109,7 +79,7 @@ def test_add_popup_starts_with_advanced_closed(tmp_path, kivy_window):
 
 
 def test_retailer_and_brand_start_unpicked_with_no_default(tmp_path, kivy_window):
-    popup = AddTransactionPopup(FakeApp(tmp_path))
+    popup = AddTransactionPopup(FakeFormApp(tmp_path))
 
     assert popup.advanced.choice_btns["retailer"].text == "Select Retailer/Platform"
     assert popup.advanced.choice_btns["brand"].text == "Select Brand/Creator"
@@ -207,7 +177,7 @@ def test_tall_popup_moves_up_instead_of_running_off_the_screen(tmp_path, kivy_wi
 ## PICKING ##
 
 def test_picking_shows_the_name_on_its_button(tmp_path, kivy_window):
-    section = AdvancedSection(FakeApp(tmp_path))
+    section = AdvancedSection(FakeFormApp(tmp_path))
 
     section.set_choice("retailer", "Walmart")
     section.set_choice("brand", "Lay's")
@@ -217,7 +187,7 @@ def test_picking_shows_the_name_on_its_button(tmp_path, kivy_window):
 
 
 def test_picking_no_retailer_clears_it(tmp_path, kivy_window):
-    section = AdvancedSection(FakeApp(tmp_path), retailer="Walmart")
+    section = AdvancedSection(FakeFormApp(tmp_path), retailer="Walmart")
 
     section.set_choice("retailer", None)
 
@@ -226,7 +196,7 @@ def test_picking_no_retailer_clears_it(tmp_path, kivy_window):
 
 
 def test_picker_choice_lands_on_the_right_field(tmp_path, kivy_window, opened_pickers):
-    section = AdvancedSection(FakeApp(tmp_path))
+    section = AdvancedSection(FakeFormApp(tmp_path))
 
     section.open_picker("brand")
     opened_pickers[-1].on_select("Lay's")
@@ -235,7 +205,7 @@ def test_picker_choice_lands_on_the_right_field(tmp_path, kivy_window, opened_pi
 
 
 def test_renaming_the_picked_name_keeps_it_picked(tmp_path, kivy_window, opened_pickers):
-    section = AdvancedSection(FakeApp(tmp_path), retailer="Walmrat")
+    section = AdvancedSection(FakeFormApp(tmp_path), retailer="Walmrat")
 
     section.open_picker("retailer")
     opened_pickers[-1].on_rename("Walmrat", "Walmart")
@@ -245,8 +215,8 @@ def test_renaming_the_picked_name_keeps_it_picked(tmp_path, kivy_window, opened_
 
 
 def test_picked_names_show_their_color_like_a_category(tmp_path, kivy_window):
-    app = FakeApp(tmp_path)
-    app.saved_names = {"retailer": [{"name": "Target", "color": [0.9, 0.3, 0.3, 1]}], "brand": [{"name": "Lay's", "color": None}]}
+    app = FakeFormApp(tmp_path)
+    app.saved_names = {"retailer": [], "brand": [], "payment_method": [], **{"retailer": [{"name": "Target", "color": [0.9, 0.3, 0.3, 1]}], "brand": [{"name": "Lay's", "color": None}]}}
     section = AdvancedSection(app, retailer="Target", brand="Lay's")
     retailer_btn, brand_btn = section.choice_btns["retailer"], section.choice_btns["brand"]
 
@@ -259,8 +229,8 @@ def test_picked_names_show_their_color_like_a_category(tmp_path, kivy_window):
 
 
 def test_a_color_changed_in_the_list_shows_once_it_closes(tmp_path, kivy_window, opened_pickers):
-    app = FakeApp(tmp_path)
-    app.saved_names = {"retailer": [{"name": "Target", "color": None}], "brand": []}
+    app = FakeFormApp(tmp_path)
+    app.saved_names = {"retailer": [], "brand": [], "payment_method": [], **{"retailer": [{"name": "Target", "color": None}], "brand": []}}
     section = AdvancedSection(app, retailer="Target")
 
     section.open_picker("retailer")
@@ -273,24 +243,24 @@ def test_a_color_changed_in_the_list_shows_once_it_closes(tmp_path, kivy_window,
 ## SAVING ##
 
 def test_add_saves_no_retailer_or_brand_when_none_are_picked(tmp_path, kivy_window):
-    app = FakeApp(tmp_path)
+    app = FakeFormApp(tmp_path)
     popup = AddTransactionPopup(app)
     popup.amount_input_box.text = "5"
 
-    popup.save_text()
+    popup.save()
 
     assert app.saved_amounts[0]["retailer"] is None
     assert app.saved_amounts[0]["brand"] is None
 
 
 def test_add_saves_the_picked_retailer_and_brand(tmp_path, kivy_window):
-    app = FakeApp(tmp_path)
+    app = FakeFormApp(tmp_path)
     popup = AddTransactionPopup(app)
     popup.amount_input_box.text = "4.29"
     popup.advanced.set_choice("retailer", "Walmart")
     popup.advanced.set_choice("brand", "Lay's")
 
-    popup.save_text()
+    popup.save()
 
     assert app.saved_amounts[0]["retailer"] == "Walmart"
     assert app.saved_amounts[0]["brand"] == "Lay's"
@@ -312,7 +282,7 @@ def make_entry(**details):
     ({"retailer": None, "brand": "Lay's"}, True),
 ])
 def test_edit_opens_advanced_only_when_the_transaction_has_a_retailer_or_brand(tmp_path, kivy_window, details, expanded):
-    app = FakeApp(tmp_path)
+    app = FakeFormApp(tmp_path)
     app.saved_amounts = [make_entry(**details)]
 
     popup = EditTransactionPopup(app, 0)
@@ -322,7 +292,7 @@ def test_edit_opens_advanced_only_when_the_transaction_has_a_retailer_or_brand(t
 
 
 def test_edit_shows_the_transactions_retailer_brand_and_payment_method(tmp_path, kivy_window):
-    app = FakeApp(tmp_path)
+    app = FakeFormApp(tmp_path)
     app.saved_amounts = [{**make_entry(retailer="Walmart", brand="Lay's"), "payment_method": "Visa"}]
 
     popup = EditTransactionPopup(app, 0)
@@ -333,7 +303,7 @@ def test_edit_shows_the_transactions_retailer_brand_and_payment_method(tmp_path,
 
 
 def test_edit_opens_advanced_for_a_payment_method_alone(tmp_path, kivy_window):
-    app = FakeApp(tmp_path)
+    app = FakeFormApp(tmp_path)
     app.saved_amounts = [{**make_entry(), "payment_method": "Cash"}]
 
     popup = EditTransactionPopup(app, 0)
@@ -342,12 +312,12 @@ def test_edit_opens_advanced_for_a_payment_method_alone(tmp_path, kivy_window):
 
 
 def test_payment_method_is_saved_with_the_transaction(tmp_path, kivy_window):
-    app = FakeApp(tmp_path)
+    app = FakeFormApp(tmp_path)
     popup = AddTransactionPopup(app)
     popup.amount_input_box.text = "5"
     popup.advanced.set_choice("payment_method", "Visa")
 
-    popup.save_text()
+    popup.save()
 
     assert app.saved_amounts[0]["payment_method"] == "Visa"
     with open(app.transactions_file) as f:
@@ -355,18 +325,20 @@ def test_payment_method_is_saved_with_the_transaction(tmp_path, kivy_window):
 
 
 def test_edit_changes_the_payment_method(tmp_path, kivy_window):
-    app = FakeApp(tmp_path)
+    app = FakeFormApp(tmp_path)
     app.saved_amounts = [{**make_entry(), "payment_method": "Visa"}]
     popup = EditTransactionPopup(app, 0)
     popup.advanced.set_choice("payment_method", "Cash")
 
-    popup.save_edit(0, "5", "")
+    popup.amount_input_box.text = "5"
+    popup.note_input_box.text = ""
+    popup.save()
 
     assert app.saved_amounts[0]["payment_method"] == "Cash"
 
 
 def test_edit_opened_with_advanced_sits_where_add_would_after_opening_it(tmp_path, kivy_window):
-    app = FakeApp(tmp_path)
+    app = FakeFormApp(tmp_path)
     app.saved_amounts = [make_entry(retailer="Walmart")]
     add = opened_add_popup(tmp_path)
     add.advanced.set_expanded(True, animate=False)
@@ -381,24 +353,28 @@ def test_edit_opened_with_advanced_sits_where_add_would_after_opening_it(tmp_pat
 
 
 def test_edit_saves_changed_and_cleared_details(tmp_path, kivy_window):
-    app = FakeApp(tmp_path)
+    app = FakeFormApp(tmp_path)
     app.saved_amounts = [make_entry(retailer="Walmart", brand="Lay's")]
     popup = EditTransactionPopup(app, 0)
     popup.advanced.set_choice("retailer", "Target")
     popup.advanced.set_choice("brand", None)
 
-    popup.save_edit(0, "4.29", "")
+    popup.amount_input_box.text = "4.29"
+    popup.note_input_box.text = ""
+    popup.save()
 
     assert app.saved_amounts[0]["retailer"] == "Target"
     assert app.saved_amounts[0]["brand"] is None
 
 
 def test_edit_of_an_older_transaction_without_details_saves_none(tmp_path, kivy_window):
-    app = FakeApp(tmp_path)
+    app = FakeFormApp(tmp_path)
     app.saved_amounts = [make_entry()]
     popup = EditTransactionPopup(app, 0)
 
-    popup.save_edit(0, "6", "")
+    popup.amount_input_box.text = "6"
+    popup.note_input_box.text = ""
+    popup.save()
 
     assert app.saved_amounts[0]["retailer"] is None
     assert app.saved_amounts[0]["brand"] is None

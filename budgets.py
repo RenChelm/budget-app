@@ -1,3 +1,5 @@
+from named_lists import delete_entry, find_entry
+
 ## BUDGET LISTS (EACH CHANGE RETURNS A NEW LIST AND LEAVES THE OLD ONE AS IT WAS) ##
 # A budget is {"name": ..., "color": [r, g, b, a] or None, "settings": {...}}, with the settings budget_periods.py works #
 # from (mode, weekly max, carry-overs...); like a retailer or brand, picking a color is optional #
@@ -6,19 +8,11 @@
 
 DEFAULT_BUDGET_NAME = "Budget"
 
-def budget_names(budgets):
-    return [budget["name"] for budget in budgets]
-
-def find_budget(budgets, name):
-    # The budget called `name` ignoring case, or None #
-    key = name.casefold()
-    return next((budget for budget in budgets if budget["name"].casefold() == key), None)
-
 def name_problem(budgets, name, old=None):
     # Why `name` can't be used (for a new budget, or renaming `old`), or None if it can #
     if not name:
         return "Please enter a budget name."
-    existing = find_budget(budgets, name)
+    existing = find_entry(budgets, name)
     if existing is not None and existing["name"] != old:
         return f"There's already a\nbudget named {existing['name']}."
     return None
@@ -30,14 +24,11 @@ def edit_budget(budgets, old, new, color):
     # Renames and recolors `old`; returns the new list and the name to use #
     # Renaming onto another budget's name merges the two like the other lists do: that budget stays (with its #
     # settings) and takes the color just picked, and `old` is removed (its transactions are moved over separately) #
-    existing = find_budget(budgets, new)
+    existing = find_entry(budgets, new)
     if existing is not None and existing["name"] != old:
-        merged = [budget for budget in budgets if budget["name"] != old]
+        merged = delete_entry(budgets, old)
         return [{**budget, "color": color} if budget is existing else budget for budget in merged], existing["name"]
     return [{**budget, "name": new, "color": color} if budget["name"] == old else budget for budget in budgets], new
-
-def delete_budget(budgets, name):
-    return [budget for budget in budgets if budget["name"] != name]
 
 def as_entries(budgets):
     # The budgets as {"name", "color"} entries, for the list shared with retailers, brands and payment methods #

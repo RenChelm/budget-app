@@ -5,14 +5,13 @@ from kivy.graphics import Color, Ellipse, Line, Rectangle
 from kivy.graphics.texture import Texture
 from kivy.metrics import dp
 from kivy.properties import NumericProperty
-from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.slider import Slider
 from kivy.uix.widget import Widget
 
+from ui.buttons.flat_button import wide_button
 from ui.common.color_utils import contrast_color
-from ui.common.expanding_popup import ExpandingPopup
+from ui.common.expanding_popup import ExpandingPopup, form_layout
 
 TEXTURE_SIZE = 128          # Hue and saturation change smoothly, so a small texture stretched over the wheel looks the same
 TOUCH_SLOP = dp(16)         # A drag can start just outside the edge and still lands on it
@@ -151,13 +150,11 @@ class ColorWheelPopup(ExpandingPopup):
         self.on_save_callback = on_save
         hue, saturation, value = rgb_to_hsv(*color[:3])
 
-        layout = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(10))
-
         # Kept square, a little narrower than the popup so the sides are easy to reach #
         self.wheel = ColorWheel(hue=hue, saturation=saturation, value=value, size_hint_y=None)
         self.wheel.bind(width=lambda inst, width: setattr(inst, "height", width * 0.8))
 
-        brightness_label = Label(text="Brightness", size_hint_y=None, height=dp(20), color=(1, 1, 1, 1))
+        brightness_label = Label(text="Brightness", size_hint_y=None, height=dp(20))
         self.brightness = Slider(min=0, max=1, value=value, size_hint_y=None, height=dp(36))
         self.brightness.bind(value=lambda inst, val: setattr(self.wheel, "value", val))
 
@@ -165,27 +162,11 @@ class ColorWheelPopup(ExpandingPopup):
         self.wheel.bind(hue=self._update_preview, saturation=self._update_preview, value=self._update_preview)
         self._update_preview()
 
-        save_btn = Button(
-            text="Save",
-            size_hint_y=None,
-            height=dp(44),
-            background_normal="",
-            background_color=(0.51765, 0.878, 0.737, 1),
-            color=(0, 0, 0, 1)
+        self.fill(
+            "Custom Color",
+            form_layout(self.wheel, brightness_label, self.brightness, self.preview, wide_button("Save", self._save)),
+            width=0.85
         )
-        save_btn.bind(on_release=lambda x: self._save())
-
-        layout.add_widget(self.wheel)
-        layout.add_widget(brightness_label)
-        layout.add_widget(self.brightness)
-        layout.add_widget(self.preview)
-        layout.add_widget(save_btn)
-
-        self.title = "Custom Color"
-        self.title_color = (1, 1, 1, 1)
-        self.content = layout
-        self.size_hint_x = 0.85
-        self.fit_to(layout)
 
     def _update_preview(self, *args):
         self.preview.show(self.wheel.color)

@@ -2,10 +2,9 @@ import pytest
 
 from kivy.graphics import RoundedRectangle
 
-from ui.transactions.entry_row import BORDER_RADIUS
+from ui.theme import BORDER_RADIUS, MINT
 from ui.buttons.rounded_button import PRESSED_SHADE, RoundedButton
 
-MINT = (0.51765, 0.878, 0.737, 1)
 
 
 def test_corners_are_rounded_as_much_as_the_entry_rows(kivy_window):

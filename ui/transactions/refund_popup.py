@@ -1,13 +1,13 @@
-from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.metrics import dp
 
 from budget_periods import format_money
 from transactions import add_transaction, in_budget, refund_for
-from ui.common.color_utils import CONFIRM_COLOR
-from ui.common.expanding_popup import ExpandingPopup
+from ui.buttons.flat_button import flat_button
+from ui.common.expanding_popup import ExpandingPopup, button_row, form_layout
+from ui.common.layout import wrap_text
 from ui.inputs.number_input import NumberInput
+from ui.theme import GREEN
 
 ## THE AMOUNT TYPED IN FOR A REFUND ##
 
@@ -33,7 +33,6 @@ class RefundPopup(ExpandingPopup):
         self.on_added = on_added    # Closes the edit popup it was opened from #
 
         entry = self.app.saved_amounts[index]
-        layout = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(10))
 
         # Partial refunds are typed over the purchase's full amount #
         self.amount_input_box = NumberInput(
@@ -45,42 +44,16 @@ class RefundPopup(ExpandingPopup):
 
         # A refund keeps the purchase's Include in budget setting #
         dated = f"The refund is dated on the day of the purchase ({entry['timestamp']:%b} {entry['timestamp'].day})"
-        self.message_label = Label(
+        self.message_label = wrap_text(Label(
             text=f"{dated}, so it comes off that week's spending." if in_budget(entry) else f"{dated}. Like the purchase, it isn't in the budget.",
-            size_hint_y=None,
             halign="center",
-            valign="middle",
-            color=(1, 1, 1, 1)
-        )
-        self.message_label.bind(
-            width=lambda inst, val: setattr(inst, "text_size", (val, None)),
-            texture_size=lambda inst, val: setattr(inst, "height", val[1])
-        )
+            valign="middle"
+        ))
+        self.add_btn = flat_button("Add Refund", GREEN, self.add_refund)
 
-        cancel_btn = Button(text="Cancel", color=(1, 1, 1, 1))
-        cancel_btn.bind(on_release=lambda inst: self.dismiss())
-
-        self.add_btn = Button(
-            text="Add Refund",
-            background_normal="",
-            background_color=CONFIRM_COLOR,
-            color=(1, 1, 1, 1)
-        )
-        self.add_btn.bind(on_release=lambda inst: self.add_refund())
-
-        btn_row = BoxLayout(size_hint=(1, None), height=dp(44), spacing=dp(10))
-        btn_row.add_widget(cancel_btn)
-        btn_row.add_widget(self.add_btn)
-
-        layout.add_widget(self.amount_input_box)
-        layout.add_widget(self.message_label)
-        layout.add_widget(btn_row)
-
-        self.title = "Refund"
-        self.title_color = (1, 1, 1, 1)
-        self.content = layout
-        self.size_hint_x = 0.8
-        self.fit_to(layout)
+        self.fill("Refund", form_layout(
+            self.amount_input_box, self.message_label, button_row(flat_button("Cancel", None, self.dismiss), self.add_btn)
+        ))
 
     def add_refund(self):
         entry = self.app.saved_amounts[self.index]

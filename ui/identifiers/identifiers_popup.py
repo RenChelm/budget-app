@@ -1,10 +1,11 @@
-from kivy.uix.boxlayout import BoxLayout
 from kivy.metrics import dp
 
-from ui.identifiers.category_select_popup import CategorySelectPopup
-from ui.common.expanding_popup import ExpandingPopup
-from ui.identifiers.name_select_popup import NAME_KIND_PLURALS, NameSelectPopup
+from named_lists import NAME_KIND_PLURALS
 from ui.buttons.rounded_button import RoundedButton
+from ui.common.expanding_popup import ExpandingPopup, form_layout
+from ui.identifiers.category_select_popup import CategorySelectPopup
+from ui.identifiers.name_select_popup import NameSelectPopup
+from ui.theme import BLACK
 
 ## PICKS WHICH OF THE USER'S OWN LISTS TO OPEN: CATEGORIES, RETAILERS, BRANDS OR PAYMENT METHODS ##
 
@@ -13,31 +14,16 @@ class IdentifiersPopup(ExpandingPopup):
         super().__init__(**kwargs)
         self.app = app
 
-        layout = BoxLayout(orientation="vertical", padding=dp(10), spacing=dp(10))
+        self.buttons = {"categories": self._make_button("Categories", lambda: CategorySelectPopup(self.app).open())}
+        for kind, plural in NAME_KIND_PLURALS.items():
+            self.buttons[f"{kind}s"] = self._make_button(plural, lambda k=kind: NameSelectPopup(self.app, k).open())
 
-        self.buttons = {}
-        for key, text, open_menu in (
-            ("categories", "Categories", lambda: CategorySelectPopup(self.app).open()),
-            ("retailers", NAME_KIND_PLURALS["retailer"], lambda: NameSelectPopup(self.app, "retailer").open()),
-            ("brands", NAME_KIND_PLURALS["brand"], lambda: NameSelectPopup(self.app, "brand").open()),
-            ("payment_methods", NAME_KIND_PLURALS["payment_method"], lambda: NameSelectPopup(self.app, "payment_method").open()),
-        ):
-            btn = RoundedButton(
-                text=text,
-                fill_color=(0.51765, 0.878, 0.737, 1),
-                color=(0, 0, 0, 1),
-                size_hint_y=None,
-                height=dp(50)
-            )
-            btn.bind(on_release=lambda inst, open_menu=open_menu: self._choose(open_menu))
-            self.buttons[key] = btn
-            layout.add_widget(btn)
+        self.fill("Identifiers", form_layout(*self.buttons.values()))
 
-        self.title = "Identifiers"
-        self.title_color = (1, 1, 1, 1)
-        self.content = layout
-        self.size_hint_x = 0.8
-        self.fit_to(layout)
+    def _make_button(self, text, open_menu):
+        btn = RoundedButton(text=text, color=BLACK, size_hint_y=None, height=dp(50))
+        btn.bind(on_release=lambda inst: self._choose(open_menu))
+        return btn
 
     def _choose(self, open_menu):
         # Swaps this popup for the chosen list, so closing the list goes straight back to the main page #

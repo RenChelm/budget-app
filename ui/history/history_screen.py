@@ -7,12 +7,13 @@ from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.metrics import dp, sp
 
-from budget_periods import format_money, format_period, history_periods
+from budget_periods import format_money, format_period
+from named_lists import name_color
 from ui.budget.budget_menu import ALL_BUDGETS, BudgetTitle, possessive
 from ui.common.back_screen import BackScreen
+from ui.common.layout import fill_text
 from ui.history.carry_over_button import CarryOverButton
 from ui.common.page_carousel import PageCarousel
-from ui.identifiers.name_select_popup import name_color
 from ui.history.spending_chart import CategoryChart, NameChart
 from ui.history.week_row import WeekRow
 
@@ -53,7 +54,7 @@ def with_name_colors(period, saved_names):
     # A copy of the period with each retailer, brand and payment method total in the color picked for it (None if it has none) #
     # They keep their colors in their lists, not on transactions; adding them here also #
     # makes a color change count as a change to the page, so its graphs get redrawn #
-    colored = lambda kind, totals: [{**total, "color": name_color(saved_names.get(kind, []), total["name"])} for total in totals]
+    colored = lambda kind, totals: [{**total, "color": name_color(saved_names[kind], total["name"])} for total in totals]
     return {
         **period,
         "retailers": colored("retailer", period["retailers"]),
@@ -98,7 +99,7 @@ class PeriodPage(BoxLayout):
 
         weeks = period["weeks"]
         weekly_max = period["weekly_max"]
-        spent = sum(week["spent"] for week in weeks)
+        spent = period["spent"]
 
         ## HEADER ##
 
@@ -109,11 +110,11 @@ class PeriodPage(BoxLayout):
         # A monthly max (monthly mode's other choice) replaces the weekly maxes #
         per_month = period.get("max_per") == "month"
         if per_month and period["budget"] is not None:
-            self.total_label = self._make_header_label(f"${spent:.2f} of {format_money(period['budget'])} this month", sp(14))
+            self.total_label = self._make_header_label(f"{format_money(spent)} of {format_money(period['budget'])} this month", sp(14))
         elif weekly_max is None:
-            self.total_label = self._make_header_label(f"${spent:.2f} spent", sp(14))
+            self.total_label = self._make_header_label(f"{format_money(spent)} spent", sp(14))
         else:
-            self.total_label = self._make_header_label(f"${spent:.2f} of {format_money(period['budget'])} · ${weekly_max:.2f}/week", sp(14))
+            self.total_label = self._make_header_label(f"{format_money(spent)} of {format_money(period['budget'])} · ${weekly_max:.2f}/week", sp(14))
 
         # All Budgets has no max, so there's no last line (how the weeks went) to show #
         if self.all_budgets:
@@ -187,13 +188,13 @@ class PeriodPage(BoxLayout):
         self.add_widget(hints)
 
     def _make_header_label(self, text, font_size, bold=False):
-        label = Label(text=text, font_size=font_size, bold=bold, halign="center", valign="middle", color=(1, 1, 1, 1))
-        label.bind(size=lambda inst, val: setattr(inst, "text_size", inst.size))
+        label = Label(text=text, font_size=font_size, bold=bold, halign="center", valign="middle")
+        fill_text(label)
         return label
 
     def _make_hint_label(self, text, halign):
         label = Label(text=text, font_size=sp(13), halign=halign, valign="middle", color=(1, 1, 1, 0.6))
-        label.bind(size=lambda inst, val: setattr(inst, "text_size", inst.size))
+        fill_text(label)
         return label
 
 ## HISTORY SCREEN (SWIPE RIGHT FOR OLDER PERIODS) ##
@@ -208,7 +209,7 @@ class HistoryScreen(BackScreen):
         # Picking a budget (or All Budgets) there switches to it here and on the main page #
 
         self.budget_btn = BudgetTitle(app, max_width=HISTORY_TITLE_MAX_WIDTH, size_hint=(None, None), height=dp(40))
-        self.history_label = Label(text="History", font_size=sp(20), color=(1, 1, 1, 1), size_hint=(None, 1))
+        self.history_label = Label(text="History", font_size=sp(20), size_hint=(None, 1))
         self.history_label.bind(texture_size=lambda inst, val: setattr(inst, "width", val[0]))
 
         # Button and "History" centered together, whatever the budget's name #
@@ -244,18 +245,17 @@ class HistoryScreen(BackScreen):
         self.title_row.width = self.budget_btn.width + self.title_row.spacing + self.history_label.width
 
     def update_title(self):
-        showing_all = getattr(self.app, "showing_all", False)
+        showing_all = self.app.showing_all
         self.budget_btn.text = possessive(ALL_BUDGETS if showing_all else self.app.current_budget)
 
     def refresh(self, now=None, open_start=None):
         self.update_title()
-        settings = self.app.budget_settings
-        mode = settings["mode"]
-        all_budgets = getattr(self.app, "showing_all", False)
-        saved_names = getattr(self.app, "saved_names", {})
+        mode = self.app.budget_settings["mode"]
+        all_budgets = self.app.showing_all
+        saved_names = self.app.saved_names
         periods = [
             with_name_colors(period, saved_names)
-            for period in history_periods(self.app.budget_transactions(), settings, now or datetime.now())
+            for period in self.app.history_periods(now or datetime.now())
         ]
 
         # Pages are kept between visits; only a period whose numbers changed (or whose neighbors did) gets a new page #

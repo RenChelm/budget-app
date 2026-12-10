@@ -9,7 +9,8 @@ from kivy.graphics import Color, Line, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.utils import get_color_from_hex
 
-from ui.identifiers.name_select_popup import NAME_KINDS
+from named_lists import NAME_KINDS
+from ui.common.layout import fill_text, wrap_text
 from ui.history.week_row import EMPTY_COLOR, UNCATEGORIZED_COLOR
 
 MAX_SLICES = 6                       # Past this, the smallest slices fold into one "Other" slice
@@ -74,7 +75,6 @@ class SpendingRing(FloatLayout):
             text=f"${total:.2f}",
             font_size=sp(18),
             bold=True,
-            color=(1, 1, 1, 1),
             pos_hint={"center_x": 0.5, "center_y": 0.56}
         )
         self.spent_label = Label(
@@ -147,7 +147,7 @@ class LegendRow(BoxLayout):
         if width is not None:
             label.size_hint_x = None
             label.width = width
-        label.bind(size=lambda inst, val: setattr(inst, "text_size", inst.size))
+        fill_text(label)
         self.add_widget(label)
         return label
 
@@ -167,7 +167,6 @@ class SpendingChart(BoxLayout):
             text=title,
             font_size=sp(15),
             bold=True,
-            color=(1, 1, 1, 1),
             size_hint_y=None,
             height=TITLE_HEIGHT
         )
@@ -193,12 +192,8 @@ class SpendingChart(BoxLayout):
 
     def _make_note(self, text):
         # Muted text that wraps onto as many lines as it needs #
-        label = Label(text=text, font_size=sp(13), halign="center", valign="middle", color=MUTED_TEXT_COLOR, size_hint_y=None)
-        label.bind(
-            width=lambda inst, val: setattr(inst, "text_size", (inst.width, None)),
-            texture_size=lambda inst, val: setattr(inst, "height", inst.texture_size[1])
-        )
-        self.add_widget(label)
+        label = Label(text=text, font_size=sp(13), halign="center", valign="middle", color=MUTED_TEXT_COLOR)
+        self.add_widget(wrap_text(label))
         return label
 
 class CategoryChart(SpendingChart):

@@ -1,4 +1,3 @@
-import math
 from colorsys import hsv_to_rgb
 
 import pytest
@@ -6,17 +5,8 @@ import pytest
 from kivy.clock import Clock
 from kivy.metrics import dp
 from kivy.tests.common import UnitTestTouch
-from kivy.uix.modalview import ModalView
 
 from ui.identifiers.color_wheel_popup import TEXTURE_SIZE, ColorWheelPopup, position_to_hue_saturation, wheel_pixels
-
-
-@pytest.fixture(autouse=True)
-def close_popups(kivy_window):
-    yield
-    for widget in list(kivy_window.children):
-        if isinstance(widget, ModalView):
-            widget.dismiss(animation=False)
 
 
 def opened_popup(color=(0.3, 0.6, 0.9, 1), on_save=lambda color: None):
