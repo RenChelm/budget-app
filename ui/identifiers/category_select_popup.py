@@ -7,7 +7,7 @@ from ui.identifiers.search_list_popup import EditableRow, PlainRow, SearchListPo
 ## PICK, ADD, EDIT OR REMOVE A CATEGORY (THE USER'S OWN, THEN THE BUILT-IN ONES) ##
 
 class CategorySelectPopup(SearchListPopup):
-    # `category_btn` is the transaction's category button; without one it only manages the list (opened from Identifiers) #
+    # `category_btn` is the transaction's category button; without one it only manages the list (opened from the app menu's identifiers) #
     def __init__(self, app, category_btn=None, **kwargs):
         self.category_btn = category_btn
         super().__init__(app, "Category", "Categories", picking=category_btn is not None, **kwargs)

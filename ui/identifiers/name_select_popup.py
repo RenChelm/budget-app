@@ -6,7 +6,7 @@ from ui.identifiers.search_list_popup import EditableRow, SearchListPopup
 ## PICK, ADD, RENAME OR REMOVE A RETAILER, BRAND OR PAYMENT METHOD ##
 
 class NameSelectPopup(SearchListPopup):
-    # Without `on_select` it only manages the list (opened from Identifiers on the main page) instead of picking from it #
+    # Without `on_select` it only manages the list (opened from the app menu's identifiers) instead of picking from it #
     # `label`, `plural` and `allow_none` are for lists other than retailers, brands and payment methods (budgets), #
     # which subclass this and keep their names somewhere else #
     def __init__(self, app, kind, on_select=None, on_rename=None, label=None, plural=None, allow_none=True, **kwargs):

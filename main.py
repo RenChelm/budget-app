@@ -6,7 +6,6 @@ from kivy.app import App
 from kivy.core.window import Window
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.label import Label
-from kivy.uix.popup import Popup
 from kivy.uix.screenmanager import ScreenManager
 
 from datetime import datetime
@@ -19,13 +18,15 @@ from transactions import delete_transaction, rename_in_transactions
 from ui.budget.budget_menu import ALL_BUDGETS
 from ui.budget.budget_name_popup import BudgetNamePopup
 from ui.budget.carry_over_popup import CarryOverPopup
+from ui.common.card_popup import CardPopup
 from ui.buttons.flat_button import show_color
 from ui.history.history_screen import HistoryScreen
 from ui.history.week_screen import WeekScreen
-from ui.main_page import MainPage, info_panel_text
+from ui.main_page import MainPage, info_panel_text, week_label
+from ui.settings.settings_screen import SettingsScreen
+from ui import theme
 from ui.system.back_swipe import filter_back_swipes
 from ui.system.edge_to_edge import SafeAreaStrip, draw_edge_to_edge
-from ui.theme import FOREST, SEAFOAM
 from ui.transactions.add_transaction_popup import AddTransactionPopup
 from ui.transactions.edit_transaction_popup import EditTransactionPopup
 
@@ -44,6 +45,9 @@ class BudgetApp(SavedData, App):
         # Transactions, categories, saved colors, retailers, brands and budget settings #
         self.load_saved_data(self.user_data_dir, NAME_KINDS)
 
+        # The screens are made in the colors they open with #
+        theme.set_scheme(self.color_scheme())
+
         ## SCREENS ##
 
         main_page = MainPage(self, name="main")
@@ -53,6 +57,8 @@ class BudgetApp(SavedData, App):
         self.left_label = main_page.left_label
         self.trans_label = main_page.trans_label
         self.week_carousel.bind(index=lambda inst, val: self.update_info_panel())
+        # With the whole month in one list, the panel follows the week taking up most of the screen #
+        self.week_carousel.bind(visible_week=lambda inst, val: self.update_info_panel())
 
         self.screen_manager = ScreenManager()
         self.screen_manager.add_widget(main_page)
@@ -63,14 +69,17 @@ class BudgetApp(SavedData, App):
         self.week_screen = WeekScreen(self, name="week")
         self.screen_manager.add_widget(self.week_screen)
 
+        self.settings_screen = SettingsScreen(self, name="settings")
+        self.screen_manager.add_widget(self.settings_screen)
+
         self.update_display()
 
         # On Android the app draws behind the status bar, camera and gesture bar; these strips keep the screens clear of them #
         app_root = BoxLayout(orientation="vertical")
-        app_root.add_widget(SafeAreaStrip("top", SEAFOAM))     # Like the top bars #
+        app_root.add_widget(SafeAreaStrip("top", "bar"))     # Like the top bars #
         app_root.add_widget(self.screen_manager)
         app_root.add_widget(SafeAreaStrip(
-            "bottom", FOREST,     # Like the background #
+            "bottom", "background",     # Like the background #
             # Temporarily off: thin Light Gray bar for the gesture handle to sit on #
             # bar_color=LIGHT_GRAY,         # As thin as the dividers #
             # bar_height=dp(9)
@@ -109,6 +118,10 @@ class BudgetApp(SavedData, App):
         self.week_screen.show_period(start, end, week_index)
         self.go_to_screen("week", "left")
 
+    def open_settings(self):
+        self.settings_screen.refresh()
+        self.go_to_screen("settings", "left")
+
     def show_history(self, *args):
         # Returns to the period the week came from, not the current one #
         self.history_screen.refresh(open_start=self.week_screen.carousel.period[0])
@@ -118,13 +131,13 @@ class BudgetApp(SavedData, App):
         self.go_to_screen("main", "right")
 
     def show_current_week(self):
-        self.week_carousel.index = self.week_carousel.week_index_for(datetime.now())
+        self.week_carousel.show_week_of(datetime.now())
 
     def show_week_of(self, moment):
         # The main page only holds the current period's weeks #
         start, end = self.week_carousel.period
         if start <= moment < end:
-            self.week_carousel.index = self.week_carousel.week_index_for(moment)
+            self.week_carousel.show_week_of(moment)
 
     def on_back_key(self, window, key, *args):
         # Android back button (Esc on desktop) steps back a screen instead of closing the app #
@@ -334,7 +347,7 @@ class BudgetApp(SavedData, App):
     ## ERROR POPUP - METHOD ##
 
     def show_error(self, message):
-        popup = Popup(
+        popup = CardPopup(
             title="Error",
             content=Label(text=message),
             size_hint=(0.6, 0.3)
@@ -352,6 +365,49 @@ class BudgetApp(SavedData, App):
     def toggle_sort_order(self):
         self.sort_descending = not self.sort_descending
         self.update_display()
+
+    ## SETTINGS SCREEN - METHODS ##
+
+    def change_app_settings(self, **changes):
+        # Saves the Settings screen's changes and shows them straight away #
+        old = self.app_settings
+        new = {**old, **changes}
+        if new == old:
+            return
+        self.save_app_settings(new)
+
+        if new["list_by"] != old["list_by"]:
+            # The main page's pages are made again, a week each or one for the whole month #
+            start, end = self.week_carousel.period
+            self.week_carousel.show_period(start, end)
+            self.update_info_panel()
+        elif (new["category_text"], new["category_opacity"]) != (old["category_text"], old["category_opacity"]):
+            self.week_carousel.refresh()
+
+        self.apply_color_scheme()
+        if self.screen_manager.current == "settings":
+            self.settings_screen.refresh()
+
+    def color_scheme(self):
+        # The scheme picked in Settings, or with "Match the budget's color" one made from the shown budget's color #
+        # (All Budgets, and a budget with no color, keep the picked one) #
+        settings = self.app_settings
+        if settings["match_budget"] and not self.showing_all:
+            color = next((budget.get("color") for budget in self.budgets if budget["name"] == self.current_budget), None)
+            if color:
+                return theme.scheme_from_color(color)
+        return theme.named_scheme(settings["color_scheme"])
+
+    def apply_color_scheme(self):
+        # Screens, top bars, buttons and menus follow the scheme on their own; rows with no category are given #
+        # their color as they're laid out, so the lists showing are laid out again #
+        if not theme.set_scheme(self.color_scheme()):
+            return
+        self.week_carousel.refresh()
+        if self.screen_manager.current == "week":
+            self.week_screen.carousel.refresh()
+        if self.screen_manager.current == "settings":
+            self.settings_screen.refresh()
 
     ## UPDATE DISPLAY - METHODS ##
 
@@ -372,16 +428,25 @@ class BudgetApp(SavedData, App):
         self.update_info_panel(now)
         self.update_title()
 
+        # A different budget (or its color) can mean different colors #
+        self.apply_color_scheme()
+
     def update_info_panel(self, now=None):
         page = self.week_carousel.current_slide
         if page is None:
             return
 
-        week = week_summary(self.history_periods(now or datetime.now(), since=page.start), page.start)
+        # The whole month in one list shows the week taking up most of the screen, named above what it spent #
+        start = page.start
+        if page.whole_period:
+            start = page.visible_week or self.week_carousel.current_week_start(now or datetime.now())
+        week = week_summary(self.history_periods(now or datetime.now(), since=start), start)
         if week is None:
             return
 
         self.spent_label.text, self.left_label.text, self.trans_label.text = info_panel_text(week)
+        if page.whole_period:
+            self.spent_label.text = f"{week_label(week['start'])}\n{self.spent_label.text}"
 
         # There's no max across every budget, so instead of "No weekly max set" there's nothing in between #
         if self.showing_all:

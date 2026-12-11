@@ -6,31 +6,31 @@ from kivy.uix.widget import Widget
 from kivy.graphics import Color, Line, RoundedRectangle
 from kivy.metrics import dp, sp
 
+from ui.common.card_look import OVERLAY_COLOR, CardBackground, track_closing
 from ui.common.layout import fill_text
-from ui.theme import MINT, faded
+from ui import theme
+from ui.theme import faded
 
 ## LOOK ##
-# A raised card a shade lighter than the background, with the app's seafoam for what's picked #
-# Shared by the budget menu (tap the title) and the sort menu (tap the sort icon) #
+# A raised card a shade lighter than the background (the color scheme's card color), with its accent for what's picked #
+# Shared by the budget menu (tap the title), the sort menu (tap the sort icon) and the app menu (the three bars) #
 
-CARD_COLOR = (0.15, 0.31, 0.225, 1)
-CARD_BORDER_COLOR = faded(MINT, 0.25)       # Faint #
-CARD_RADIUS = dp(14)
 CARD_WIDTH = dp(250)
 CARD_PADDING = dp(8)
-SHADOW_LAYERS = 4
 
 ROW_HEIGHT = dp(44)
 ROW_SPACING = dp(2)
 ROW_RADIUS = dp(10)
-SELECTED_COLOR = faded(MINT, 0.2)           # Behind what's picked #
+SELECTED_ALPHA = 0.2                        # The accent, faint, behind what's picked #
 PRESSED_COLOR = (1, 1, 1, 0.08)
-CHECK_COLOR = MINT
 HEADER_COLOR = (1, 1, 1, 0.5)
 HEADER_HEIGHT = dp(18)
 DIVIDER_COLOR = (1, 1, 1, 0.12)
 DIVIDER_HEIGHT = dp(9)
 GAP_BELOW_ANCHOR = dp(6)
+
+def selected_color():
+    return faded(theme.color("accent"), SELECTED_ALPHA)
 
 ## CHECK MARK ON THE PICKED ROW ##
 
@@ -38,7 +38,7 @@ class CheckMark(Widget):
     def __init__(self, **kwargs):
         super().__init__(size_hint=(None, None), size=(dp(16), dp(16)), **kwargs)
         with self.canvas:
-            Color(*CHECK_COLOR)
+            Color(*theme.color("accent"))
             self.check = Line(width=dp(1.8), cap="round", joint="round")
         self.bind(pos=self._draw, size=self._draw)
 
@@ -97,7 +97,7 @@ class MenuRow(ButtonBehavior, BoxLayout):
     def _fill(self):
         if self.state == "down":
             return PRESSED_COLOR
-        return SELECTED_COLOR if self.selected else (0, 0, 0, 0)
+        return selected_color() if self.selected else (0, 0, 0, 0)
 
     def _recolor(self):
         self.fill_color.rgba = self._fill()
@@ -154,34 +154,22 @@ class CardMenu(ModalView):
             width=width,
             background="",
             background_color=(0, 0, 0, 0),
-            overlay_color=(0, 0, 0, 0.25),
+            overlay_color=OVERLAY_COLOR,
             **kwargs
         )
         self.on_pick = on_pick
         self.anchor = None
+        track_closing(self)
 
         self.card = BoxLayout(orientation="vertical", padding=CARD_PADDING, spacing=dp(4))
-        with self.card.canvas.before:
-            # Soft shadow: a few faint rounded layers, each a little bigger and lower #
-            self.shadows = []
-            for i in range(SHADOW_LAYERS):
-                Color(0, 0, 0, 0.07)
-                self.shadows.append(RoundedRectangle(radius=[CARD_RADIUS + dp(i)]))
-            Color(*CARD_COLOR)
-            self.card_bg = RoundedRectangle(radius=[CARD_RADIUS])
-            Color(*CARD_BORDER_COLOR)
-            self.card_border = Line(width=dp(1))
+        # The menus are made once and kept, so the card follows the color scheme as it changes #
+        self.background_card = CardBackground(self, self.card.canvas.before)
+        self.card_color = self.background_card.color
         self.card.bind(pos=self._draw_card, size=self._draw_card)
         self.add_widget(self.card)
 
     def _draw_card(self, *args):
-        card = self.card
-        for i, shadow in enumerate(self.shadows):
-            grow = dp(2) * (i + 1)
-            shadow.pos = (card.x - grow / 2, card.y - grow)
-            shadow.size = (card.width + grow, card.height + grow / 2)
-        self.card_bg.pos, self.card_bg.size = card.pos, card.size
-        self.card_border.rounded_rectangle = (card.x, card.y, card.width, card.height, CARD_RADIUS)
+        self.background_card.place(*self.card.pos, *self.card.size)
 
     def open_under(self, anchor):
         # ModalView centers itself on the screen as it opens, so it's moved under `anchor` once it's open #

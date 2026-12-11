@@ -7,6 +7,7 @@ from kivy.clock import Clock
 from kivy.uix.button import Button
 
 from ui.identifiers.category_edit_popup import CategoryEditPopup, PALETTE
+from ui.buttons.flat_button import PLAIN_COLOR
 from helpers import list_hints, listed, row_button, rows_on_screen
 from named_lists import add_name, edit_name, find_entry, matching, name_color, sorted_by_name
 from ui.identifiers.name_select_popup import NameSelectPopup
@@ -366,9 +367,9 @@ def test_listed_names_show_their_color(tmp_path, kivy_window):
 
     target, walmart = row_button(popup, "Target", "Target"), row_button(popup, "Walmart", "Walmart")
 
-    assert (target.background_normal, list(target.background_color)) == ("", RED)
+    assert list(target.fill_color) == RED
     assert tuple(target.color) == (1, 1, 1, 1)
-    assert walmart.background_normal != ""      # Plain button look
+    assert tuple(walmart.fill_color) == PLAIN_COLOR      # Plain button look
 
 
 def test_edit_opens_on_the_names_color_and_changing_it_keeps_the_name(tmp_path, kivy_window, monkeypatch):
@@ -384,7 +385,7 @@ def test_edit_opens_on_the_names_color_and_changing_it_keeps_the_name(tmp_path, 
 
     assert app.saved_names["retailer"] == [entry("Target", BLUE)]
     assert app.saved_amounts[0]["retailer"] == "Target"
-    assert list(row_button(popup, "Target", "Target").background_color) == BLUE
+    assert list(row_button(popup, "Target", "Target").fill_color) == BLUE
     assert renamed == [("Target", "Target")]
 
 
@@ -494,7 +495,7 @@ def test_a_recolored_name_gets_a_new_row_and_leaves_transactions_and_the_main_pa
 
     popup._on_edit_save("Target", "Target", RED)
 
-    assert list(row_button(popup, "Target", "Target").background_color) == pytest.approx(RED)
+    assert list(row_button(popup, "Target", "Target").fill_color) == pytest.approx(RED)
     assert app.update_display_calls == 0
 
 
@@ -516,8 +517,7 @@ def assert_rows_are_right(popup):
     for row in rows_on_screen(popup):
         assert row.name_btn.text == row.entry["name"]
         colored = row.entry["color"] is not None
-        assert (row.name_btn.background_normal == "") == colored
-        assert list(row.name_btn.background_color) == pytest.approx(RED if colored else [1, 1, 1, 1])
+        assert list(row.name_btn.fill_color) == pytest.approx(list(RED) if colored else list(PLAIN_COLOR))
 
 
 def test_a_long_list_only_makes_the_rows_that_fit(tmp_path, kivy_window):

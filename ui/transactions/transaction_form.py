@@ -1,9 +1,10 @@
 from datetime import datetime
 
 from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.button import Button
 from kivy.metrics import dp
 
+from ui.buttons.flat_button import show_color
+from ui.buttons.rounded_button import RoundedButton
 from ui.budget.budget_list_popup import BudgetChoiceButton
 from ui.common.expanding_popup import ExpandingPopup, form_layout
 from ui.identifiers.category_select_popup import CategorySelectPopup
@@ -28,7 +29,7 @@ class TransactionForm(ExpandingPopup):
         when_row.add_widget(self.date_input_box)
         when_row.add_widget(self.time_input_box)
 
-        self.category_btn = Button(text="Select Category", size_hint_y=None, height=dp(44))
+        self.category_btn = show_color(RoundedButton(text="Select Category", size_hint_y=None, height=dp(44)), None)
         self.category_btn.bind(on_release=lambda inst: CategorySelectPopup(self.app, self.category_btn).open())
 
         self.note_input_box = TextBox(
@@ -47,7 +48,7 @@ class TransactionForm(ExpandingPopup):
         self.fill(title, form_layout(
             self.amount_input_box, when_row, self.category_btn, self.note_input_box, self.budget_btn, self.in_budget_row,
             self.advanced, buttons
-        ), growing=self.advanced.reveal)
+        ))
 
     def read_form(self, default_day, default_time, unchanged=None):
         # The transaction as filled in (but its budget), or None after showing what's wrong #

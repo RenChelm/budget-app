@@ -13,12 +13,13 @@ from budget_periods import format_money
 from transactions import in_budget
 from ui.common.color_utils import contrast_color
 from ui.common.stretched_text import StretchedText
-from ui.theme import BORDER_RADIUS, BORDER_WIDTH
+from ui import theme
+from ui.theme import BORDER_RADIUS, BORDER_WIDTH, UNCATEGORIZED
 
 ROW_HEIGHT = dp(70)
-UNCATEGORIZED_ROW_COLOR = [0.30, 0.45, 0.32, 1]     # Muted green; History's week rows use gray instead #
+UNCATEGORIZED_ROW_COLOR = list(UNCATEGORIZED)       # Muted, close to the background (the color scheme's); History's week rows use gray instead #
 NOT_IN_BUDGET_OPACITY = 0.5                         # Dims a transaction left out of the budget #
-CATEGORY_TEXT_OPACITY = 0.1                         # The category name fills the row, so it's see-through over the other text #
+CATEGORY_TEXT_OPACITY = 0.1                         # The category name fills the row, so it's see-through over the other text (changed in Settings) #
 CATEGORY_TEXT_INSET = dp(3)                         # Room around the category name; keeps its letters inside the border and the rounded corners #
 _MOTION_CONTROL = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "assets", "fonts", "motion-control", "MotionControl-Bold.otf"))
 CATEGORY_FONT = _MOTION_CONTROL if os.path.exists(_MOTION_CONTROL) else "Roboto"   # assets/fonts/ isn't in git, so a fresh copy uses Kivy's own font #
@@ -88,8 +89,9 @@ def note_fit(text, width, height):
 
 ## WHAT A ROW SHOWS FOR ONE TRANSACTION ##
 
-def row_data(index, entry):
+def row_data(index, entry, category_opacity=CATEGORY_TEXT_OPACITY):
     # `index` is the transaction's place in the saved list, for opening it to edit #
+    # `category_opacity` is how solid the category's name is drawn; 0 hides it (both set in Settings) #
     # A transaction left out of the budget is marked at the bottom of its row, and its row is dimmed #
     category, retailer, brand = entry.get("category"), entry.get("retailer"), entry.get("brand")
     return {
@@ -101,7 +103,8 @@ def row_data(index, entry):
         "brand_text": f"by {brand}" if brand else "",
         "payment_method_text": entry.get("payment_method") or "",
         "index": index,
-        "category_color": category["color"] if category else UNCATEGORIZED_ROW_COLOR,
+        "category_color": category["color"] if category else list(theme.color("uncategorized")),
+        "category_opacity": category_opacity,
         "in_budget": in_budget(entry)
     }
 
@@ -118,6 +121,7 @@ class EntryRow(ButtonBehavior, FloatLayout):
     index = NumericProperty(0)
     category_color = ListProperty(UNCATEGORIZED_ROW_COLOR)
     in_budget = BooleanProperty(True)
+    category_opacity = NumericProperty(CATEGORY_TEXT_OPACITY)
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -189,6 +193,7 @@ class EntryRow(ButtonBehavior, FloatLayout):
             amount_text=self.amount_label.setter("text"),
             category_color=self.update_color,
             in_budget=self.update_in_budget,
+            category_opacity=self.category_label.setter("opacity"),
             pos=self.update_rect, size=self.update_rect
         )
 

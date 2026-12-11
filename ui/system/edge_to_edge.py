@@ -7,6 +7,8 @@ from kivy.properties import NumericProperty
 from kivy.uix.widget import Widget
 from kivy.utils import platform
 
+from ui import theme
+
 ## LETS THE APP DRAW BEHIND ANDROID'S STATUS BAR, CAMERA AND GESTURE BAR ##
 
 class SafeArea(EventDispatcher):
@@ -109,12 +111,17 @@ class SafeAreaStrip(Widget):
         self.bar_height = bar_height
         self.bar = None
 
+        # `color` can instead be one of the color scheme's roles ("background", "bar"), which it then follows #
+        role = color if isinstance(color, str) else None
         with self.canvas.before:
-            Color(*color)
+            paint = Color(*(theme.color(role) if role else color))
             self.rect = Rectangle()
             if bar_color is not None:
                 Color(*bar_color)
                 self.bar = Rectangle()
+
+        if role:
+            theme.follow_instruction(self, paint, role)
 
         self.bind(pos=self._redraw, size=self._redraw)
         safe_area.bind(**{side: lambda i, value: setattr(self, "height", value)})

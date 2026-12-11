@@ -16,6 +16,8 @@ from ui.history.carry_over_button import CarryOverButton
 from ui.common.page_carousel import PageCarousel
 from ui.history.spending_chart import CategoryChart, NameChart
 from ui.history.week_row import WeekRow
+from ui.transactions.entry_row import CATEGORY_TEXT_OPACITY
+from ui.transactions.week_carousel import category_opacity
 
 ## PERIOD TEXT AND COLORS ##
 
@@ -66,21 +68,22 @@ def with_name_colors(period, saved_names):
 
 class PeriodPage(BoxLayout):
     # `all_budgets` is All Budgets: every budget's spending together, with no max to be under or over #
+    # `category_opacity` is how solid the week rows draw their top category's name (0 hides it; set in Settings) #
     def __init__(self, period, previous_period=None, next_period=None, on_week_tap=None, on_carry_over=None, mode="monthly",
-                 all_budgets=False, **kwargs):
+                 all_budgets=False, category_opacity=CATEGORY_TEXT_OPACITY, **kwargs):
         super().__init__(orientation="vertical", **kwargs)
         self.period = period
         self.all_budgets = all_budgets
-        self.key = self.key_for(period, previous_period, next_period, mode, all_budgets)
+        self.key = self.key_for(period, previous_period, next_period, mode, all_budgets, category_opacity)
         self.built = False
-        self._build_args = (previous_period, next_period, on_week_tap, on_carry_over, mode)
+        self._build_args = (previous_period, next_period, on_week_tap, on_carry_over, mode, category_opacity)
 
     @staticmethod
-    def key_for(period, previous_period, next_period, mode, all_budgets=False):
+    def key_for(period, previous_period, next_period, mode, all_budgets=False, category_opacity=CATEGORY_TEXT_OPACITY):
         # Everything the page shows; an equal key means a cached page is still right #
         # Saved data is never changed in place (each change makes a new list), so the key needs no copy of the period #
         bounds = lambda neighbor: (neighbor["start"], neighbor["end"]) if neighbor else None
-        return (mode, all_budgets, period, bounds(previous_period), bounds(next_period))
+        return (mode, all_budgets, period, bounds(previous_period), bounds(next_period), category_opacity)
 
     def build(self):
         # Pages are built when they're first about to be seen, since building every period's charts is slow #
@@ -88,7 +91,7 @@ class PeriodPage(BoxLayout):
             return
         self.built = True
         period = self.period
-        previous_period, next_period, on_week_tap, on_carry_over, mode = self._build_args
+        previous_period, next_period, on_week_tap, on_carry_over, mode, category_opacity = self._build_args
 
         # The weeks and category chart scroll when they don't all fit; the neighbor hints stay put below them #
         self.content = BoxLayout(orientation="vertical", size_hint_y=None, padding=[dp(12), dp(14)], spacing=dp(10))
@@ -159,7 +162,7 @@ class PeriodPage(BoxLayout):
         # Tapping a week opens its transactions #
         self.week_rows = []
         for number, week in enumerate(weeks, start=1):
-            row = WeekRow(week, number, on_carry_over=on_carry_over)
+            row = WeekRow(week, number, on_carry_over=on_carry_over, category_opacity=category_opacity)
             if on_week_tap is not None:
                 row.bind(on_release=lambda inst, i=number - 1: on_week_tap(period, i))
             self.week_rows.append(row)
@@ -253,6 +256,7 @@ class HistoryScreen(BackScreen):
         mode = self.app.budget_settings["mode"]
         all_budgets = self.app.showing_all
         saved_names = self.app.saved_names
+        opacity = category_opacity(self.app)
         periods = [
             with_name_colors(period, saved_names)
             for period in self.app.history_periods(now or datetime.now())
@@ -266,7 +270,7 @@ class HistoryScreen(BackScreen):
             next_period = periods[i + 1] if i + 1 < len(periods) else None
 
             page = cached.get(period["start"])
-            if page is None or page.key != PeriodPage.key_for(period, previous_period, next_period, mode, all_budgets):
+            if page is None or page.key != PeriodPage.key_for(period, previous_period, next_period, mode, all_budgets, opacity):
                 page = PeriodPage(
                     period,
                     previous_period=previous_period,
@@ -274,7 +278,8 @@ class HistoryScreen(BackScreen):
                     on_week_tap=lambda tapped, week_index: self.app.open_week(tapped["start"], tapped["end"], week_index),
                     on_carry_over=self.app.set_carry_over,
                     mode=mode,
-                    all_budgets=all_budgets
+                    all_budgets=all_budgets,
+                    category_opacity=opacity
                 )
             pages.append(page)
 

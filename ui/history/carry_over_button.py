@@ -3,7 +3,7 @@ from kivy.uix.label import Label
 from kivy.graphics import Color, RoundedRectangle, Line
 from kivy.metrics import dp, sp
 
-from ui.theme import MINT
+from ui.theme import follow_instruction
 
 SALMON = (0.96, 0.62, 0.6, 1)           # Overspend subtracted
 TAP_SLOP = dp(8)
@@ -34,15 +34,16 @@ class CarryOverButton(ButtonBehavior, Label):
         self.carried = carry_over["carried"]
 
         # On: filled pill; off: outlined in the surrounding text color #
-        fill = SALMON if carry_over["over"] else MINT
         self.color = (0, 0, 0, 1) if self.carried else outline_color
 
         with self.canvas.before:
-            Color(*(fill if self.carried else (0, 0, 0, 0)))
+            fill = Color(*SALMON) if carry_over["over"] and self.carried else Color(0, 0, 0, 0)
             self.bg_rect = RoundedRectangle()
             Color(*((0, 0, 0, 0) if self.carried else outline_color))
             self.border_line = Line(width=dp(1.2))
 
+        if self.carried and not carry_over["over"]:
+            follow_instruction(self, fill, "accent")     # Like the main buttons #
         self.bind(pos=self.update_rect, size=self.update_rect)
 
     def update_rect(self, *args):

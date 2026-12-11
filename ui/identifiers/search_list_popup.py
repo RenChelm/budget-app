@@ -1,13 +1,13 @@
 from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.button import Button
 from kivy.uix.label import Label
-from kivy.uix.popup import Popup
 from kivy.uix.recycleboxlayout import RecycleBoxLayout
 from kivy.uix.recycleview import RecycleView
 from kivy.metrics import dp
 from kivy.properties import ObjectProperty
 
 from ui.buttons.flat_button import flat_button, show_color, wide_button
+from ui.buttons.rounded_button import RoundedButton
+from ui.common.card_popup import CardPopup
 from ui.common.expanding_popup import form_layout
 from ui.common.layout import fill_text, shorten_text
 from ui.inputs.text_box import TextBox
@@ -22,7 +22,7 @@ ROW_HEIGHT = dp(40)
 def _popup_of(row):
     return row.parent.recycleview.popup
 
-class PlainRow(Button):
+class PlainRow(RoundedButton):
     # Just the name on its color, for entries that can't be changed #
     entry = ObjectProperty(None, allownone=True)
 
@@ -65,7 +65,7 @@ class HintRow(Label):
 # Subclasses have rows(query), giving a (row class, entry) for each row, and what tapping does: tap(entry), #
 # delete(entry), edit(entry) and _open_add_popup() #
 
-class SearchListPopup(Popup):
+class SearchListPopup(CardPopup):
     def __init__(self, app, label, plural, picking, can_clear=False, **kwargs):
         super().__init__(**kwargs)
         self.app = app

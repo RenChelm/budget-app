@@ -12,19 +12,25 @@ A mobile-friendly personal finance tracker built with **Python** and the **Kivy 
 - **Sorting**: Sort by date or amount, in either order, from the sort button in the top left.
 
 ### Categories and Identifiers
-- Categories, retailers/platforms, brands/creators and payment methods each have a searchable list, all reachable from the Identifiers button. Add, rename (past transactions update too), recolor or remove names, and renaming onto an existing name merges the two.
+- Categories, retailers/platforms, brands/creators and payment methods each have a searchable list, all reachable from the three-bar menu in the top right. Add, rename (past transactions update too), recolor or remove names, and renaming onto an existing name merges the two.
 - Colors come from the defaults or a color wheel, and colors picked on the wheel are saved for reuse. Text on a colored button turns black or white to stay readable.
 
 ### Budgets
 - **Budget periods**: Monthly (starts on a day of the month you pick and splits into 4 weeks, where the longer last week can have its own max) or Weekly (7-day weeks starting on a weekday you pick).
 - **Weekly or monthly max**: Monthly budgets can have one max for the whole month in place of weekly ones. Changing a max only affects the current period onward.
 - **Leftovers and overspending**: When a week or month ends, the app offers to add what's left to the next one or subtract what was overspent. You can change your answer later in Spending History.
-- **Multiple budgets**: Keep separate budgets, each with its own period, max and transactions (categories and identifiers are shared). Switch budgets, or see All Budgets together, from the menu under the title, and add, edit or remove them from the Budget button.
+- **Multiple budgets**: Keep separate budgets, each with its own period, max and transactions (categories and identifiers are shared). Switch budgets, or see All Budgets together, from the menu under the title, and add, edit or remove them from Budgets in the three-bar menu.
 
 ### Seeing Your Spending
-- **Main page**: Swipe between the weeks of the current period. The bottom shows what's been spent, what's left or over (and for the month, with a monthly max) and how many transactions there are.
+- **Main page**: Swipe between the weeks of the current period, with the transactions running to the bottom of the screen. Spending History and Add float over the bottom corners, and between them, on a see-through card, is what's been spent, what's left or over (and for the month, with a monthly max) and how many transactions there are.
 - **Transaction rows**: Each row shows the amount, payment method, date and time, note, retailer and brand, with the category name stretched across the row behind them. Long notes shrink to fit.
-- **Spending History**: Swipe through current and past periods. Each week shows what was spent, what was left or over, the transaction count and the top category, and you can tap a week to see its transactions. Circle graphs break spending down by category, retailer/platform, brand/creator and payment method.
+- **Spending History**: Swipe through current and past periods. Each week is laid out like a transaction row: what was spent, what was left or over, the top category's share and the number of purchases, with the top category's name stretched behind them. Tap a week to see its transactions. Circle graphs break spending down by category, retailer/platform, brand/creator and payment method.
+
+### Settings
+- Open Settings from the three-bar menu in the top right. Changes are saved and show straight away.
+- **Show transactions**: Week by Week (swipe between weeks) or the month's weeks so far in one list to scroll through, each under a divider showing its first and last day. The current week is at the top, and sorting sorts within each week. The bottom of the screen shows the budget of whichever week takes up most of the list on screen.
+- **Category names**: Turn the category name behind each row off, or make it fainter or bolder with a slider. A sample row shows how it'll look.
+- **Color schemes**: Pick from nine color schemes (Forest is the original), or turn on Match the budget's color to color the app after the budget being shown.
 
 ### Under the Hood
 - **Safe local storage**: Data is saved as JSON in Kivy's `user_data_dir`. A save only replaces the old file once it's fully written, and a damaged file is loaded as far as it can be, with a `.bak` copy kept beside it.
@@ -113,31 +119,34 @@ The top-level `.py` files have no Kivy in them, so they're easy to test. Their f
 - `budgets.py`: Adding, renaming and finding budgets, and which budget a transaction belongs to.
 - `transactions.py`: Adding, editing, deleting, refunding and sorting transactions.
 - `named_lists.py`: Finding, adding, renaming and merging list entries (categories, identifiers and budgets), plus the built-in categories.
-- `storage.py`: Reading and writing the JSON files (the only place files are touched), including data saved before there were multiple budgets.
+- `storage.py`: Reading and writing the JSON files (the only place files are touched), including data saved before there were multiple budgets, and the Settings screen's settings.
 - `android_src/org/ren/budgetapp/BackSwipeFilter.java`: Keeps Android's edge back swipe from also tapping whatever it starts on.
 
 **`ui/`**
-- `theme.py`: The app's colors, border width and corner radius.
-- `main_page.py`: The main page's layout and its Spent, Left and Transactions text.
+- `theme.py`: The app's colors, border width and corner radius, plus the color schemes and the scheme in use, which screens, buttons and menus follow as it changes.
+- `main_page.py`: The main page's layout (the buttons and stats floating over the transactions) and its Spent, Left and Transactions text.
 
 **`ui/common/`**
 - `back_screen.py`: Base screen with a titled top bar and back button.
-- `card_menu.py`: The menu card used by the budget and sort menus.
+- `card_look.py`: The raised card (color, outline, shadow) that the menus and popups are drawn on.
+- `card_menu.py`: The menu card used by the budget, sort and app menus.
+- `card_popup.py`: Base for every popup, drawn as the same card as the menus.
 - `color_utils.py`: Black or white text to suit a background color.
 - `confirm_popup.py`: Asks before something hard to undo, like deleting a budget.
-- `expanding_popup.py`: Base popup that fits its content and grows downward, plus helpers to stack widgets and line up buttons.
+- `expanding_popup.py`: Base popup that fits its content and stays centered as it grows or shrinks, plus helpers to stack widgets and line up buttons.
 - `layout.py`: Small layout helpers (backgrounds, and text that fits its label).
 - `page_carousel.py`: Swipeable pages shared by the main, history and week screens.
 - `stretched_text.py`: Text stretched to fill its widget (the category name on each row).
 
 **`ui/buttons/`**
 - `chevron_button.py`: Chevron button (back button and week arrows).
-- `flat_button.py`: Plain one-color buttons (Save, Delete, X, Edit...).
-- `menu_button.py`: Three-bar menu button (WIP: doesn't do anything yet).
+- `flat_button.py`: Rounded one-color popup buttons (Save, Delete, X, Edit...).
+- `menu_button.py`: Three-bar menu button and the app menu it opens (budgets, the identifier lists and Settings).
 - `rounded_button.py`: Rounded button with an optional outline that darkens while pressed.
 
 **`ui/inputs/`**
 - `check_row.py`: Checkbox whose label can be tapped too.
+- `field_look.py`: The dark rounded look shared by every text field.
 - `choice_row.py`: Row of buttons where exactly one is picked.
 - `picker_input.py`, `date_input.py`, `time_input.py`: Date and time fields that open Android's pickers (typed on desktop).
 - `number_input.py`: Number field that opens the number pad on Android.
@@ -154,7 +163,7 @@ The top-level `.py` files have no Kivy in them, so they're easy to test. Their f
 - `entry_row.py`: Transaction rows and what each one shows.
 - `refund_popup.py`: The refund popup.
 - `sort_controls.py`: The sort button and its menu.
-- `week_carousel.py`: The swipeable week lists of a budget period.
+- `week_carousel.py`: The swipeable week lists of a budget period, or the whole period in one list.
 
 **`ui/identifiers/`**
 - `search_list_popup.py`: Base for every searchable list.
@@ -162,7 +171,7 @@ The top-level `.py` files have no Kivy in them, so they're easy to test. Their f
 - `name_select_popup.py`: The retailer, brand and payment method lists.
 - `category_edit_popup.py`: Adding or editing a name and its color, plus `ColorChooser`, which the budget popup uses too.
 - `color_wheel_popup.py`: The Custom Color popup (color wheel and brightness slider).
-- `identifiers_popup.py`: The Identifiers menu.
+- `identifier_lists.py`: The identifier lists in the app menu, and opening each one.
 
 **`ui/budget/`**
 - `budget_menu.py`: The title button and the budget menu it opens.
@@ -170,6 +179,9 @@ The top-level `.py` files have no Kivy in them, so they're easy to test. Their f
 - `budget_popup.py`: Everything about one budget in one popup.
 - `budget_name_popup.py`: Asks for the existing budget's name the first time the app opens after updating.
 - `carry_over_popup.py`: Offers to carry a leftover or overspend into the next week or month.
+
+**`ui/settings/`**
+- `settings_screen.py`: The Settings screen.
 
 **`ui/history/`**
 - `history_screen.py`: The Spending History screen and its period pages (built as they come into view and kept between visits).

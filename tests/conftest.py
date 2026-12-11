@@ -38,3 +38,11 @@ def _close_popups():
         for widget in list(EventLoop.window.children):
             if isinstance(widget, ModalView):
                 widget.dismiss(animation=False)
+
+
+@pytest.fixture(autouse=True)
+def _reset_color_scheme():
+    # A test that changes the color scheme mustn't leave it changed for the next #
+    yield
+    from ui import theme
+    theme.set_scheme(theme.FOREST_SCHEME)

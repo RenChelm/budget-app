@@ -1,11 +1,11 @@
 from kivy.animation import Animation
 from kivy.graphics import Color, Line
 from kivy.uix.boxlayout import BoxLayout
-from kivy.uix.button import Button
 from kivy.uix.stencilview import StencilView
 from kivy.metrics import dp
 
 from named_lists import NAME_KINDS, name_color
+from ui.buttons.rounded_button import RoundedButton
 from ui.buttons.flat_button import show_color
 from ui.common.layout import shorten_text
 from ui.identifiers.name_select_popup import NameSelectPopup
@@ -17,12 +17,11 @@ OPEN_DURATION = 0.15
 
 ## "ADVANCED" BUTTON (CHEVRON POINTS DOWN WHEN CLOSED, UP WHEN OPEN) ##
 
-class AdvancedToggle(Button):
+class AdvancedToggle(RoundedButton):
     def __init__(self, **kwargs):
         super().__init__(
             text="Advanced",
-            background_normal="",
-            background_color=(1, 1, 1, 0.08),
+            fill_color=(1, 1, 1, 0.08),
             padding=[0, 0, dp(22), 0],      # Room for the chevron right of the text #
             **kwargs
         )
@@ -74,7 +73,7 @@ class AdvancedSection(BoxLayout):
         fields = BoxLayout(orientation="vertical", size_hint_y=None, spacing=ROW_SPACING, padding=[0, ROW_SPACING, 0, 0])
         self.choice_btns = {}
         for kind in NAME_KINDS:
-            btn = shorten_text(Button(size_hint_y=None, height=ROW_HEIGHT))
+            btn = shorten_text(RoundedButton(size_hint_y=None, height=ROW_HEIGHT))
             btn.bind(on_release=lambda inst, k=kind: self.open_picker(k))
             self.choice_btns[kind] = btn
             fields.add_widget(btn)

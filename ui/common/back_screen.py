@@ -7,7 +7,6 @@ from kivy.metrics import dp, sp
 
 from ui.buttons.chevron_button import ChevronButton
 from ui.common.layout import fill_behind
-from ui.theme import FOREST, SEAFOAM
 
 ## SCREEN WITH A TITLED TOP BAR AND BACK BUTTON ##
 
@@ -17,12 +16,12 @@ class BackScreen(Screen):
         self.app = app
 
         self.layout = BoxLayout(orientation="vertical")
-        fill_behind(self.layout, FOREST)
+        fill_behind(self.layout, "background")
 
         ## TOP BAR ##
 
         top_bar = FloatLayout(size_hint=(1, 0.1))
-        fill_behind(top_bar, SEAFOAM)
+        fill_behind(top_bar, "bar")
 
         self.title_label = Label(
             text=title,

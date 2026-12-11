@@ -9,9 +9,10 @@ from kivy.metrics import dp, sp
 from budgets import as_entries
 from ui.buttons.rounded_button import RoundedButton
 from ui.common.card_menu import (
-    CARD_COLOR, CARD_PADDING, ROW_HEIGHT, ROW_SPACING, CardMenu, MenuRow, menu_divider, menu_header
+    CARD_PADDING, ROW_HEIGHT, ROW_SPACING, CardMenu, MenuRow, menu_divider, menu_header
 )
-from ui.theme import MINT, SEAFOAM, SEAFOAM_BORDER, faded
+from ui import theme
+from ui.theme import faded, follow_bar_button
 
 ALL_BUDGETS = "All Budgets"
 ALL = None                  # What the menu picks for All Budgets (any string could be a budget's name) #
@@ -54,7 +55,7 @@ class ColorCluster(Widget):
         with self.canvas:
             for color in self.colors:
                 # A ring of the card's color around each dot keeps the overlaps readable #
-                Color(*CARD_COLOR)
+                Color(*theme.color("card"))
                 edge = Ellipse()
                 if color:
                     Color(*color)
@@ -119,8 +120,8 @@ class BudgetMenu(CardMenu):
             do_scroll_x=False,
             effect_cls=ScrollEffect,
             bar_width=dp(3),
-            bar_color=faded(MINT, 0.7),
-            bar_inactive_color=faded(MINT, 0.25),
+            bar_color=faded(theme.color("accent"), 0.7),
+            bar_inactive_color=faded(theme.color("accent"), 0.25),
             bar_margin=dp(1),
             scroll_type=["bars", "content"],
             size_hint_y=None,
@@ -162,8 +163,6 @@ class BudgetTitle(RoundedButton):
     def __init__(self, app, max_width=TITLE_MAX_WIDTH, **kwargs):
         self.max_width = max_width
         super().__init__(
-            fill_color=SEAFOAM,
-            border_color=SEAFOAM_BORDER,
             font_size=TITLE_FONT_SIZE,
             shorten=True,
             shorten_from="right",
@@ -173,6 +172,7 @@ class BudgetTitle(RoundedButton):
             **kwargs
         )
         self.app = app
+        follow_bar_button(self)
 
         with self.canvas.after:
             Color(1, 1, 1, 1)

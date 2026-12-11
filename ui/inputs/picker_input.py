@@ -2,12 +2,15 @@ from kivy.core.window import Window
 from kivy.uix.textinput import TextInput
 from kivy.utils import platform
 
+from ui.inputs.field_look import field_look, style_field
+
 ## FIELD THAT OPENS ONE OF ANDROID'S OWN PICKERS WHEN TAPPED (TYPED IN ON DESKTOP) ##
 # Subclasses have show_picker() #
 
 class PickerInput(TextInput):
     def __init__(self, **kwargs):
-        super().__init__(multiline=False, **kwargs)
+        super().__init__(**field_look(multiline=False, **kwargs))
+        style_field(self)
         self._listener = None       # Kept while the picker is open, or Android would be answering to nothing #
         self._text_before_edit = ""
         self.bind(focus=self.restore_if_cleared)

@@ -16,6 +16,8 @@ from ui.history.week_row import (
     row_colors,
 )
 from helpers import make_entry
+from ui.history.week_row import WEEK_ROW_HEIGHT
+from ui.transactions.entry_row import ROW_HEIGHT
 
 FOOD = {"name": "Food", "color": [1, 0.6, 0.2, 1]}
 NOW = datetime(2026, 10, 22, 9, 0)
@@ -80,7 +82,7 @@ def test_week_row_is_filled_with_top_category_color(kivy_window):
     assert row.fill_color == FOOD["color"]
     assert row.dates_label.text == "Week 1 · Oct 15 – 21"
     assert row.spent_label.text == "$50.00"
-    assert row.detail_label.text == "Food 80% · 2 purchases"
+    assert (row.share_text, row.count_label.text) == ("Food 80%", "2 purchases")
     assert row.status_label.text == "$50.00 left"
     assert row.bar_fraction == pytest.approx(0.5)
 
@@ -89,7 +91,7 @@ def test_week_row_uses_neutral_gray_when_uncategorized_spending_leads(kivy_windo
     row = WeekRow(make_week([make_entry(5.0, WEEK_START)]), 1)
 
     assert row.fill_color == UNCATEGORIZED_COLOR
-    assert row.detail_label.text == "Uncategorized 100% · 1 purchase"
+    assert (row.share_text, row.count_label.text) == ("Uncategorized 100%", "1 purchase")
 
 
 def test_week_row_over_budget_shows_overage_and_heavy_border(kivy_window):
@@ -104,16 +106,17 @@ def test_week_row_current_week_has_white_border(kivy_window):
     row = WeekRow(make_week([], now=datetime(2026, 10, 18)), 1)
 
     assert row.border_line.width == CURRENT_BORDER_WIDTH
-    assert row.detail_label.text == "No spending"
+    assert (row.share_text, row.count_label.text) == ("No spending", "")
     assert row.spent_label.text == "$0.00"
+    assert row.category_label.text == ""        # Nothing to stretch behind it #
 
 
 def test_week_row_upcoming_week_is_dimmed_without_bar(kivy_window):
     row = WeekRow(make_week([], now=datetime(2026, 10, 1)), 3)
 
     assert row.fill_color == (0, 0, 0, 0)
-    assert row.detail_label.text == "Upcoming"
-    assert row.spent_label.text == ""
+    assert row.share_text == "Upcoming"
+    assert row.spent_label.text == "" and row.category_label.text == ""
     assert row.show_bar is False
     assert row.border_line.width == BORDER_WIDTH
 
@@ -173,14 +176,138 @@ def test_carry_over_button_is_filled_only_once_its_on(kivy_window):
 def test_week_row_shortens_the_bar_beside_the_button(kivy_window):
     from ui.history.week_row import PILL_WIDTH
 
-    plain = WeekRow(make_week([make_entry(70.0, WEEK_START)]), 1, size_hint=(None, None), size=(336, 96))
+    plain = WeekRow(make_week([make_entry(70.0, WEEK_START)]), 1, size_hint=(None, None), size=(336, WEEK_ROW_HEIGHT))
     with_button = WeekRow(_finished_week(False), 1, on_carry_over=lambda *args: None,
-                          size_hint=(None, None), size=(336, 96))
+                          size_hint=(None, None), size=(336, WEEK_ROW_HEIGHT))
     plain.update_rect()
     with_button.update_rect()
 
     assert with_button.bar_track.size[0] < plain.bar_track.size[0]
     assert with_button.bar_track.pos[0] + with_button.bar_track.size[0] < with_button.width * (0.96 - PILL_WIDTH)
+
+
+def test_week_row_stretches_its_top_category_behind_like_a_transaction_row(kivy_window):
+    from ui.transactions.entry_row import CATEGORY_FONT, CATEGORY_TEXT_OPACITY
+
+    row = WeekRow(make_week([make_entry(40.0, WEEK_START, FOOD), make_entry(10.0, WEEK_START)]), 1)
+    assert row.category_label.text == "FOOD"
+    assert row.category_label.font_name == CATEGORY_FONT
+    assert row.category_label.opacity == CATEGORY_TEXT_OPACITY
+
+    faint = WeekRow(make_week([make_entry(40.0, WEEK_START, FOOD)]), 1, category_opacity=0)
+    assert faint.category_label.opacity == 0        # Settings turned it off #
+
+
+def test_week_row_lays_out_like_a_transaction_row(kivy_window):
+    from kivy.clock import Clock
+    from ui.transactions.entry_row import AMOUNT_FONT_SIZE, DATE_FONT_SIZE
+
+    row = WeekRow(make_week([make_entry(40.0, WEEK_START, FOOD)]), 1, size_hint=(None, None), size=(336, WEEK_ROW_HEIGHT))
+    for _ in range(3):      # Lets the labels size themselves to their text #
+        Clock.tick()
+    row.update_rect()
+
+    assert row.spent_label.font_size == AMOUNT_FONT_SIZE and row.spent_label.bold
+    assert row.dates_label.font_size == DATE_FONT_SIZE
+    assert row.spent_label.x < row.dates_label.x < row.share_label.x                    # Left, middle, right #
+    assert row.spent_label.top == pytest.approx(row.top - BORDER_WIDTH)                  # Against the top edge #
+    assert row.status_label.top == pytest.approx(row.spent_label.y)                      # Left/over under the spent #
+    assert row.count_label.top == pytest.approx(row.share_label.y)                       # Purchases under the share #
+    assert row.share_label.right <= row.right and row.dates_label.right < row.share_label.x
+
+
+def test_history_rebuilds_its_pages_when_the_category_name_setting_changes(tmp_path, kivy_window):
+    from helpers import build_app
+
+    app = build_app(tmp_path)
+    app.save_transactions([make_entry(5.0, datetime.now(), FOOD)])
+    app.open_history()
+    page = app.history_screen.carousel.slides[-1]
+
+    app.change_app_settings(category_opacity=0.5)
+    app.open_history()
+    rebuilt = app.history_screen.carousel.slides[-1]
+    rebuilt.build()
+
+    assert rebuilt is not page
+    assert rebuilt.week_rows[0].category_label.opacity == 0.5
+
+
+def test_week_row_is_a_bit_taller_than_a_transaction_row(kivy_window):
+    from ui.history.week_row import WEEK_ROW_HEIGHT
+
+    assert WeekRow(make_week([make_entry(40.0, WEEK_START, FOOD)]), 1).height == WEEK_ROW_HEIGHT > ROW_HEIGHT
+
+
+def test_week_row_bar_is_drawn_over_the_category_name(kivy_window):
+    row = WeekRow(make_week([make_entry(40.0, WEEK_START, FOOD)]), 1)
+
+    # The name is a widget, drawn after the row's own background; the bar comes after it #
+    assert row.bar_track in row.canvas.after.children and row.bar_fill in row.canvas.after.children
+
+
+@pytest.mark.parametrize("with_button", [False, True])
+def test_week_row_bar_and_pill_fit_under_the_text(kivy_window, with_button):
+    from kivy.clock import Clock
+
+    week = _finished_week(False) if with_button else make_week([make_entry(70.0, WEEK_START, FOOD)])
+    row = WeekRow(week, 1, on_carry_over=(lambda *args: None) if with_button else None,
+                  size_hint=(None, None), size=(336, WEEK_ROW_HEIGHT))
+    for _ in range(3):
+        Clock.tick()
+    row.update_rect()
+
+    bar_top = row.bar_track.pos[1] + row.bar_track.size[1]
+    assert row.y < row.bar_track.pos[1] and bar_top <= row.status_label.y
+    if with_button:
+        assert row.y < row.carry_btn.y and row.carry_btn.top <= row.count_label.y
+
+
+def _laid_out_row(category_name):
+    from kivy.clock import Clock
+
+    category = {"name": category_name, "color": [0.9, 0.8, 0.2, 1]}
+    row = WeekRow(make_week([make_entry(40.0, WEEK_START, category)]), 1, size_hint=(None, None), size=(336, WEEK_ROW_HEIGHT))
+    for _ in range(5):
+        Clock.tick()
+        row.update_rect()
+    return row
+
+
+def test_week_row_share_is_fitted_exactly_like_a_transactions_note(kivy_window):
+    from ui.transactions.entry_row import note_fit
+
+    row = _laid_out_row("Work Supplies")
+    width, height = row.share_fit[1:]
+
+    assert row.share_label.text == "Work Supplies 100%"
+    assert (row.share_label.font_size, lines_shown_of(row)) == note_fit("Work Supplies 100%", width, height)
+
+
+def test_a_long_category_share_goes_onto_a_second_line_with_the_count_under_it(kivy_window):
+    from ui.transactions.entry_row import lines_shown
+
+    row = _laid_out_row("Home Improvement Supplies")
+
+    assert lines_shown(row.share_label) == 2
+    assert row.share_label.text == "Home Improvement Supplies 100%"     # Not cut off with "..." #
+    assert row.count_label.top == pytest.approx(row.top - BORDER_WIDTH - 2 * row.share_line_used)
+    assert row.count_label.y >= row.bar_track.pos[1] + row.bar_track.size[1]       # Still clear of the bar #
+
+
+def test_a_short_category_share_stays_on_one_line_at_the_notes_biggest_size(kivy_window):
+    from ui.transactions.entry_row import NOTE_FONT_SIZE, lines_shown
+
+    row = _laid_out_row("Gas")
+
+    assert lines_shown(row.share_label) == 1
+    assert row.share_label.font_size == NOTE_FONT_SIZE
+
+
+def lines_shown_of(row):
+    from ui.transactions.entry_row import lines_shown
+
+    return lines_shown(row.share_label)
 
 
 def test_week_row_with_no_budget_left_shows_a_full_bar(kivy_window):
@@ -196,7 +323,7 @@ def test_tapping_the_carry_button_does_not_open_the_week(kivy_window):
 
     opened, choices = [], []
     row = WeekRow(_finished_week(False), 1, on_carry_over=lambda *args: choices.append(args),
-                  size_hint=(None, None), size=(336, 96), pos=(0, 0))
+                  size_hint=(None, None), size=(336, WEEK_ROW_HEIGHT), pos=(0, 0))
     row.bind(on_release=lambda inst: opened.append(inst))
     kivy_window.add_widget(row)
     try:
@@ -660,12 +787,12 @@ def test_budget_popup_switches_to_weekly_and_saves_the_weekday(kivy_window):
 
 
 def test_choice_row_highlights_only_the_selected_option(kivy_window):
-    from ui.inputs.choice_row import SELECTED_COLOR, UNSELECTED_COLOR
+    from ui.theme import MINT as SELECTED_COLOR, SEAFOAM as UNSELECTED_COLOR
 
     popup = BudgetPopup(FakeApp())
     popup.weekday_choice.buttons[3].dispatch("on_release")
 
-    colors = [tuple(btn.background_color) for btn in popup.weekday_choice.buttons.values()]
+    colors = [tuple(btn.fill_color) for btn in popup.weekday_choice.buttons.values()]
     assert colors == [UNSELECTED_COLOR] * 3 + [SELECTED_COLOR] + [UNSELECTED_COLOR] * 3
     assert popup.weekday_choice.value == 3
 
@@ -852,7 +979,7 @@ def test_carry_over_popup_notes_last_week(kivy_window):
         "You spent $126.50 of $150.00 last week.\n\nAdd the $23.50 you didn't spend to this week?"
     )
     assert popup.add_btn.text == "Add $23.50"
-    assert tuple(popup.add_btn.background_color) == GREEN
+    assert tuple(popup.add_btn.fill_color) == GREEN
     assert popup.auto_dismiss is False
 
 

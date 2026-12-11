@@ -9,6 +9,7 @@ from kivy.metrics import dp
 from kivy.tests.common import UnitTestTouch
 
 import ui.transactions.advanced_section as advanced_section
+from ui.buttons.flat_button import PLAIN_COLOR
 from ui.transactions.add_transaction_popup import AddTransactionPopup
 from ui.transactions.advanced_section import AdvancedSection
 from ui.transactions.edit_transaction_popup import EditTransactionPopup
@@ -118,15 +119,23 @@ def test_tapping_advanced_again_closes_it(tmp_path, kivy_window):
     assert popup.advanced.reveal.height == 0
 
 
-def test_opening_advanced_grows_the_popup_downward_only(tmp_path, kivy_window):
+@pytest.mark.parametrize("animate", [False, True])
+def test_opening_and_closing_advanced_keeps_the_popup_centered(tmp_path, kivy_window, animate):
     popup = opened_add_popup(tmp_path)
-    top, height = popup.top, popup.height
+    center, height = popup.center_y, popup.height
+    assert center == pytest.approx(kivy_window.center[1])
 
-    popup.advanced.set_expanded(True, animate=False)
-    settle()
+    popup.advanced.set_expanded(True, animate=animate)
+    settle(advanced_section.OPEN_DURATION + 0.1 if animate else 0)
 
-    assert popup.top == pytest.approx(top)
     assert popup.height == pytest.approx(height + popup.advanced.open_height)
+    assert popup.center_y == pytest.approx(center)
+
+    popup.advanced.set_expanded(False, animate=animate)
+    settle(advanced_section.OPEN_DURATION + 0.1 if animate else 0)
+
+    assert popup.height == pytest.approx(height)
+    assert popup.center_y == pytest.approx(center)
 
 
 def test_retailer_and_brand_open_between_advanced_and_save(tmp_path, kivy_window):
@@ -220,12 +229,12 @@ def test_picked_names_show_their_color_like_a_category(tmp_path, kivy_window):
     section = AdvancedSection(app, retailer="Target", brand="Lay's")
     retailer_btn, brand_btn = section.choice_btns["retailer"], section.choice_btns["brand"]
 
-    assert (retailer_btn.background_normal, list(retailer_btn.background_color)) == ("", [0.9, 0.3, 0.3, 1])
+    assert list(retailer_btn.fill_color) == [0.9, 0.3, 0.3, 1]
     assert tuple(retailer_btn.color) == (1, 1, 1, 1)
-    assert brand_btn.background_normal != ""        # No color picked: plain button look
+    assert tuple(brand_btn.fill_color) == PLAIN_COLOR        # No color picked: plain button look
 
     section.set_choice("retailer", None)
-    assert retailer_btn.background_normal != ""
+    assert tuple(retailer_btn.fill_color) == PLAIN_COLOR
 
 
 def test_a_color_changed_in_the_list_shows_once_it_closes(tmp_path, kivy_window, opened_pickers):
@@ -237,7 +246,7 @@ def test_a_color_changed_in_the_list_shows_once_it_closes(tmp_path, kivy_window,
     app.saved_names["retailer"] = [{"name": "Target", "color": [0.3, 0.6, 0.9, 1]}]
     opened_pickers[-1].dismiss()
 
-    assert list(section.choice_btns["retailer"].background_color) == [0.3, 0.6, 0.9, 1]
+    assert list(section.choice_btns["retailer"].fill_color) == [0.3, 0.6, 0.9, 1]
 
 
 ## SAVING ##

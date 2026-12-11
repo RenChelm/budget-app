@@ -1,9 +1,9 @@
-from kivy.uix.button import Button
 from kivy.metrics import dp
 
 from budgets import as_entries
 from named_lists import find_entry, name_color
 from ui.budget.budget_popup import BudgetPopup
+from ui.buttons.rounded_button import RoundedButton
 from ui.buttons.flat_button import show_color
 from ui.common.confirm_popup import ConfirmPopup
 from ui.common.layout import shorten_text
@@ -68,7 +68,7 @@ class BudgetListPopup(NameSelectPopup):
 
 ## "BUDGET: ..." BUTTON IN THE ADD AND EDIT TRANSACTION POPUPS (TAP TO PUT THE TRANSACTION IN ANOTHER BUDGET) ##
 
-class BudgetChoiceButton(Button):
+class BudgetChoiceButton(RoundedButton):
     def __init__(self, app, budget, **kwargs):
         super().__init__(size_hint=(1, None), height=dp(44), **kwargs)
         shorten_text(self)

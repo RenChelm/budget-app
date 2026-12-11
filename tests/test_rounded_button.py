@@ -42,17 +42,18 @@ def test_fills_with_its_color_and_darkens_while_pressed(kivy_window):
     assert tuple(button.fill_instruction.rgba) == pytest.approx(MINT)
 
 
-def test_main_pages_four_buttons_are_rounded(tmp_path, kivy_window):
+def test_main_pages_two_buttons_are_rounded_squares(tmp_path, kivy_window):
     import main
 
     app = main.BudgetApp()
     app._user_data_dir = str(tmp_path)
     root = app.build()
 
-    labels = {"Spending\nHistory", "Budget", "Add", "Identifiers"}
+    labels = {"Spending\nHistory", "Add"}
     buttons = [w for w in root.walk() if getattr(w, "text", None) in labels]
-    assert len(buttons) == 4
+    assert len(buttons) == 2
     assert all(isinstance(button, RoundedButton) for button in buttons)
+    assert all(button.width == button.height for button in buttons)
     assert all(tuple(button.fill_color) == pytest.approx(MINT) for button in buttons)
     assert all(any(isinstance(i, RoundedRectangle) for i in button.canvas.before.children) for button in buttons)
 

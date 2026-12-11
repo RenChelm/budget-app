@@ -1,11 +1,11 @@
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
-from kivy.uix.button import Button
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 from kivy.metrics import dp
 
+from ui.buttons.rounded_button import RoundedButton
 from ui.buttons.flat_button import show_color, wide_button
 from ui.identifiers.color_wheel_popup import ColorWheelPopup
 from ui.common.expanding_popup import ExpandingPopup, form_layout
@@ -83,7 +83,7 @@ class ColorChooser(BoxLayout):
         return next((c for c in PALETTE + [tuple(c) for c in self.saved_colors] if _normalize(c) == key), None)
 
     def _swatch(self, color):
-        btn = show_color(Button(size_hint_y=None, height=SWATCH_HEIGHT, font_size=dp(18)), color)
+        btn = show_color(RoundedButton(size_hint_y=None, height=SWATCH_HEIGHT, font_size=dp(18)), color)
         btn.bind(on_release=lambda inst, c=color: self.select_color(c))
         self.swatch_buttons[color] = btn
         return btn

@@ -208,7 +208,7 @@ class ColorsApp(SavedData):
 
 def saved_swatch_colors(popup):
     # Colors of the saved swatches beneath the defaults, in order #
-    return [tuple(btn.background_color) for btn in reversed(popup.colors.saved_grid.children) if isinstance(btn, Button)]
+    return [tuple(btn.fill_color) for btn in reversed(popup.colors.saved_grid.children) if isinstance(btn, Button)]
 
 
 def open_color_wheel(popup, monkeypatch):
@@ -430,7 +430,7 @@ def test_the_users_own_categories_can_be_changed_and_the_built_in_ones_only_pick
 
     assert [btn.text for btn in reversed(own.children)] == ["Gas", "X", "Edit"]
     assert (food.text, food.children) == ("Food", [])
-    assert list(food.background_color) == pytest.approx(DEFAULT_CATEGORIES[0]["color"])
+    assert list(food.fill_color) == pytest.approx(DEFAULT_CATEGORIES[0]["color"])
 
     food.dispatch("on_release")
     assert fake_app.selected_category == DEFAULT_CATEGORIES[0]

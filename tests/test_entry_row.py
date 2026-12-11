@@ -358,7 +358,12 @@ def test_long_list_keeps_one_height_while_scrolling(kivy_window):
     from ui.transactions.entry_row import ROW_HEIGHT
     from ui.transactions.week_carousel import WeekTransactionsPage
 
-    class StubCarousel:
+    from kivy.event import EventDispatcher
+    from kivy.properties import NumericProperty
+
+    class StubCarousel(EventDispatcher):
+        bottom_space = NumericProperty(0)
+
         def load_previous(self):
             pass
 
@@ -400,6 +405,7 @@ def test_row_data_formats_a_categorized_transaction():
         "payment_method_text": "",
         "index": 7,
         "category_color": [1, 0.6, 0.2, 1],
+        "category_opacity": 0.1,
         "in_budget": True,
     }
 

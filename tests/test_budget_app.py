@@ -190,7 +190,7 @@ def test_select_category_updates_button_and_state(app):
 
     assert app.selected_category == category
     assert btn.text == "Food"
-    assert list(btn.background_color) == category["color"]
+    assert list(btn.fill_color) == category["color"]
     popup.dismiss.assert_called_once()
 
 
@@ -214,7 +214,7 @@ def test_renaming_the_picked_category_saves_the_transaction_with_its_new_name(ap
     CategorySelectPopup(app, btn)._on_edit_save(fuel, gas)
     popup.save()
 
-    assert btn.text == "Fuel" and list(btn.background_color) == [0, 0, 1, 1]
+    assert btn.text == "Fuel" and list(btn.fill_color) == [0, 0, 1, 1]
     assert [entry["category"] for entry in app.saved_amounts] == [fuel]
 
 
@@ -328,7 +328,7 @@ def test_the_sort_icon_is_a_rounded_button_like_the_title(app, kivy_window):
 
 
 def test_tapping_the_sort_icon_opens_the_same_card_as_the_budget_menu(app, sort_icon):
-    from ui.common.card_menu import SELECTED_COLOR, CardMenu
+    from ui.common.card_menu import selected_color, CardMenu
 
     sort_icon.dispatch("on_release")
     menu = sort_icon.menu
@@ -338,7 +338,7 @@ def test_tapping_the_sort_icon_opens_the_same_card_as_the_budget_menu(app, sort_
     assert [row.label.text for row in menu.order_rows] == ["Newest first", "Oldest first"]
     for rows in (menu.method_rows, menu.order_rows):
         assert rows[0].selected and rows[0].label.bold and rows[0].check.opacity == 1
-        assert tuple(rows[0].fill_color.rgba) == pytest.approx(SELECTED_COLOR)
+        assert tuple(rows[0].fill_color.rgba) == pytest.approx(selected_color())
         assert not rows[1].selected and rows[1].check.opacity == 0
     assert menu.top <= sort_icon.to_window(sort_icon.x, sort_icon.y)[1]       # Under the icon #
 
@@ -363,7 +363,7 @@ def test_picking_amount_from_the_sort_menu_sorts_by_it_largest_first_and_stays_o
 
 
 def test_picking_the_order_from_the_sort_menu_flips_it_and_stays_open(app, sort_icon):
-    from ui.common.card_menu import SELECTED_COLOR
+    from ui.common.card_menu import selected_color
 
     sort_icon.open_menu()
     menu = sort_icon.menu
@@ -372,7 +372,7 @@ def test_picking_the_order_from_the_sort_menu_flips_it_and_stays_open(app, sort_
     assert app.sort_descending is False and menu.parent is not None
     assert [row.selected for row in menu.order_rows] == [False, True]
     assert menu.order_rows[1].label.bold and not menu.order_rows[0].label.bold
-    assert tuple(menu.order_rows[1].fill_color.rgba) == pytest.approx(SELECTED_COLOR)
+    assert tuple(menu.order_rows[1].fill_color.rgba) == pytest.approx(selected_color())
     assert tuple(menu.order_rows[0].fill_color.rgba) == pytest.approx((0, 0, 0, 0))
 
     menu.order_rows[1].dispatch("on_release")           # Already in use: stays as it is #
@@ -558,19 +558,19 @@ def test_budget_saved_before_weekly_mode_loads_as_monthly(tmp_path, kivy_window)
 
 ## SCREEN NAVIGATION ##
 
-def test_main_page_buttons_read_spending_history_and_budget(app):
+def test_main_page_buttons_read_spending_history_and_add_with_no_budget_button(app):
     texts = [getattr(w, "text", None) for w in _root_widget(app).walk()]
 
-    assert "Spending\nHistory" in texts and "Budget" in texts
-    assert "View\nHistory" not in texts and "View\nBudget" not in texts
+    assert "Spending\nHistory" in texts and "Add" in texts
+    assert "Budget" not in texts and "View\nHistory" not in texts
 
 
 def test_main_page_buttons_stay_clear_of_the_screens_rounded_corners(app):
     from kivy.metrics import dp
 
-    labels = {"Spending\nHistory", "Budget", "Add", "Identifiers"}
+    labels = {"Spending\nHistory", "Add"}
     buttons = [w for w in _root_widget(app).walk() if getattr(w, "text", None) in labels]
-    assert len(buttons) == 4
+    assert len(buttons) == 2
 
     page = buttons[0].parent.parent
     page.size = (dp(411), dp(700))   # As wide as a Pixel 9's screen #
@@ -580,6 +580,7 @@ def test_main_page_buttons_stay_clear_of_the_screens_rounded_corners(app):
 
     for button in buttons:
         assert page.x + dp(10) <= button.x and button.right <= page.right - dp(10)
+        assert button.y >= page.y + dp(10)
 
 
 def test_spending_history_button_opens_history_screen(app):
@@ -1337,7 +1338,7 @@ def _menu_options(app):
 
 def test_tapping_the_title_lists_every_budget_with_its_color_and_the_one_shown_checked(shown):
     from ui.budget.budget_menu import ColorDot
-    from ui.common.card_menu import SELECTED_COLOR
+    from ui.common.card_menu import selected_color
 
     app = shown
     app.create_budget("Trip", [0.3, 0.6, 0.9, 1])
@@ -1351,7 +1352,7 @@ def test_tapping_the_title_lists_every_budget_with_its_color_and_the_one_shown_c
     assert isinstance(rows[2].icon, ColorDot) and rows[2].icon.color == [0.3, 0.6, 0.9, 1]
     assert rows[1].icon.color is None                                           # No color: an empty ring #
     assert rows[2].selected and rows[2].label.bold and rows[2].check.opacity == 1
-    assert tuple(rows[2].fill_color.rgba) == pytest.approx(SELECTED_COLOR)
+    assert tuple(rows[2].fill_color.rgba) == pytest.approx(selected_color())
     assert not rows[0].selected and rows[0].check.opacity == 0
     assert app.title_label.menu.parent is not None
     app.title_label.menu.dismiss(animation=False)
@@ -1524,12 +1525,14 @@ def opened(monkeypatch):
     return shown
 
 
-def test_budget_button_opens_the_budget_list(app, opened):
+def test_budgets_in_the_app_menu_opens_the_budget_list(app, opened):
     from ui.budget.budget_list_popup import BudgetListPopup
+    from ui.buttons.menu_button import MenuButton
 
     app.create_budget("Trip")
-    budget_btn = next(w for w in _root_widget(app).walk() if getattr(w, "text", None) == "Budget")
-    budget_btn.dispatch("on_release")
+    menu_btn = next(w for w in _root_widget(app).walk() if isinstance(w, MenuButton))
+    menu_btn.open_menu()
+    menu_btn.menu.budgets_row.dispatch("on_release")
 
     popup = opened[-1]
     assert isinstance(popup, BudgetListPopup)
@@ -1712,7 +1715,7 @@ def test_transaction_budget_button_picks_from_the_budget_list(app, opened):
 
     picker._tap_name("Trip")
     assert btn.budget == "Trip" and btn.text == "Budget: Trip"
-    assert tuple(btn.background_color) == (0.9, 0.3, 0.3, 1)
+    assert tuple(btn.fill_color) == (0.9, 0.3, 0.3, 1)
 
 
 def test_transaction_budget_button_follows_a_rename_and_falls_back_after_a_removal(app, opened):
@@ -1746,7 +1749,7 @@ def test_deleting_a_budget_asks_before_removing_it(app, opened):
     assert confirm.title == "Delete Budget"
     assert confirm.message_label.text == "Delete the Trip budget?\n\nIts transactions will still show in All Budgets."
     assert confirm.confirm_btn.text == "Delete"
-    assert tuple(confirm.confirm_btn.background_color) == RED
+    assert tuple(confirm.confirm_btn.fill_color) == RED
     assert [budget["name"] for budget in app.budgets] == ["Budget", "Trip"]     # Not yet #
 
     confirm.confirm_btn.dispatch("on_release")

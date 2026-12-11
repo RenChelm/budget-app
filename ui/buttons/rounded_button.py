@@ -3,6 +3,7 @@ from kivy.metrics import dp
 from kivy.properties import ColorProperty, NumericProperty, StringProperty
 from kivy.uix.button import Button
 
+from ui import theme
 from ui.theme import BORDER_RADIUS, MINT
 
 PRESSED_SHADE = 0.8     # How much darker it gets while held down #
@@ -22,6 +23,8 @@ class RoundedButton(Button):
     background_color = ColorProperty((0, 0, 0, 0))
 
     def __init__(self, **kwargs):
+        # Without a color of its own it's the color scheme's accent at the time it's made #
+        kwargs.setdefault("fill_color", theme.color("accent"))
         super().__init__(**kwargs)
 
         with self.canvas.before:

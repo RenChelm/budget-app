@@ -1,13 +1,19 @@
 from kivy.graphics import Color, Rectangle
 from kivy.metrics import dp
 
+from ui import theme
+
 ## SMALL PIECES OF LAYOUT SHARED BY THE WHOLE APP ##
 
 def fill_behind(widget, color):
     # A solid background that stays as big as the widget #
+    # `color` can instead be one of the color scheme's roles ("background", "bar"), which it then follows #
+    role = color if isinstance(color, str) else None
     with widget.canvas.before:
-        Color(*color)
+        paint = Color(*(theme.color(role) if role else color))
         rect = Rectangle(pos=widget.pos, size=widget.size)
+    if role:
+        theme.follow_instruction(widget, paint, role)
     widget.bind(
         pos=lambda inst, pos: setattr(rect, "pos", pos),
         size=lambda inst, size: setattr(rect, "size", size)

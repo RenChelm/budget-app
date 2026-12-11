@@ -393,7 +393,7 @@ def test_edit_popup_has_delete_on_the_left_and_a_green_save_on_the_right(tmp_pat
     assert save_btn.parent is delete_btn.parent
     assert save_btn.parent.children[0] is save_btn      # Kivy lists children right to left #
     assert save_btn.parent.children[-1] is delete_btn   # Refund sits between them on purchases #
-    assert tuple(save_btn.background_color) == GREEN
+    assert tuple(save_btn.fill_color) == GREEN
 
 
 ## INCLUDE IN BUDGET ##

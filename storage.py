@@ -215,6 +215,42 @@ def decode_budgets(raw, damaged=None):
         "show_all": False
     }
 
+## THE APP'S OWN SETTINGS (THE SETTINGS SCREEN), IN settings.json ##
+# `list_by`: the main page's transactions a week at a time ("week") or the whole month in one list ("month") #
+# `category_text`: whether rows show their category's name; `category_opacity` is how solid it's drawn (0-1) #
+# `color_scheme`: the scheme's name (see ui/theme.py); `match_budget`: use the shown budget's color for it instead #
+
+DEFAULT_APP_SETTINGS = {
+    "list_by": "week",
+    "category_text": True,
+    "category_opacity": 0.1,
+    "color_scheme": "Forest",
+    "match_budget": False
+}
+CATEGORY_OPACITY_RANGE = (0.03, 1)
+
+def decode_app_settings(raw, damaged=None):
+    # Anything missing, or that can't be used, keeps its default; an opacity out of range is brought into it #
+    damaged = [] if damaged is None else damaged
+    if raw is not None and not isinstance(raw, dict):
+        damaged.append(raw)
+        raw = None
+    settings = {**DEFAULT_APP_SETTINGS, **(raw or {})}
+    usable = {
+        "list_by": lambda value: value in ("week", "month"),
+        "category_text": lambda value: isinstance(value, bool),
+        "category_opacity": _is_number,
+        "color_scheme": lambda value: isinstance(value, str),
+        "match_budget": lambda value: isinstance(value, bool)
+    }
+    for key, is_usable in usable.items():
+        if not is_usable(settings[key]):
+            damaged.append(settings[key])
+            settings[key] = DEFAULT_APP_SETTINGS[key]
+    low, high = CATEGORY_OPACITY_RANGE
+    settings["category_opacity"] = min(max(settings["category_opacity"], low), high)
+    return {key: settings[key] for key in DEFAULT_APP_SETTINGS}
+
 # All Budgets (every budget's transactions together) has no budget of its own: it's laid out in calendar #
 # months with no max, so it shows what was spent without anything left or over #
 ALL_BUDGETS_SETTINGS = decode_budget_settings(None)
@@ -232,6 +268,7 @@ class SavedData:
         self.categories_file = os.path.join(data_dir, "categories.json")
         self.budget_file = os.path.join(data_dir, "budget.json")
         self.colors_file = os.path.join(data_dir, "colors.json")
+        self.app_settings_file = os.path.join(data_dir, "settings.json")
 
         # Retailers, brands and payment methods the user has added for the Advanced section (retailers.json, brands.json, payment_methods.json) #
         self.names_files = {kind: os.path.join(data_dir, f"{kind}s.json") for kind in name_kinds}
@@ -240,6 +277,7 @@ class SavedData:
         self.saved_categories = self._load(self.categories_file, decode_categories)
         self.saved_colors = self._load(self.colors_file, decode_colors)     # Picked from the color wheel, newest first #
         self.saved_names = {kind: self._load(path, decode_names) for kind, path in self.names_files.items()}
+        self.app_settings = self._load(self.app_settings_file, decode_app_settings)    # The Settings screen's #
 
         # Every budget, the one being shown (its settings are `budget_settings`), and whether to ask for its name #
         budgets = self._load(self.budget_file, decode_budgets)
@@ -269,6 +307,10 @@ class SavedData:
     def save_colors(self, colors):
         self.saved_colors = colors
         write_json(self.colors_file, colors)
+
+    def save_app_settings(self, settings):
+        self.app_settings = settings
+        write_json(self.app_settings_file, settings)
 
     def save_names(self, kind, entries):
         self.saved_names = {**self.saved_names, kind: entries}
