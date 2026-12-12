@@ -3,7 +3,7 @@ from ui.identifiers.category_select_popup import CategorySelectPopup
 from ui.identifiers.name_select_popup import NameSelectPopup
 
 ## THE USER'S OWN LISTS: CATEGORIES, RETAILERS, BRANDS AND PAYMENT METHODS ##
-# Listed in the app menu (the three bars) under "IDENTIFIERS"; each opens its list for managing, not picking #
+# Listed in the app menu (the three bars) under "CUSTOM"; each opens its list for managing, not picking #
 
 # What each list is called, by its kind ("category", or a NAME_KINDS kind), in the order they're listed #
 IDENTIFIER_LISTS = {"category": "Categories", **NAME_KIND_PLURALS}

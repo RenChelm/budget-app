@@ -11,6 +11,7 @@ from budget_periods import format_money
 from ui.budget.budget_menu import BudgetTitle
 from ui.buttons.menu_button import MENU_BUTTON_SIZE, MenuButton
 from ui.buttons.rounded_button import RoundedButton
+from ui.buttons.search_button import SEARCH_BUTTON_SIZE, SearchButton
 from ui.common.card_look import CARD_BORDER_ALPHA
 from ui.common.layout import fill_behind, fill_text, wrap_text
 from ui.theme import BLACK, follow, follow_instruction
@@ -52,10 +53,11 @@ def week_label(start):
     # Names the week the panel is showing when the whole month is listed (its divider says the same) #
     return f"Week of {start:%b} {start.day}"
 
+TOP_BUTTON_GAP = dp(6)      # Between the search and menu buttons #
 INFO_GAP = dp(10)           # Between the left/over and Spent above it or Transactions below it #
 
 ## WHAT FLOATS OVER THE BOTTOM OF THE TRANSACTIONS ##
-# Spending History and Add are rounded squares in the corners, with the week's stats between them on a see-through #
+# Statistics and Add are rounded squares in the corners, with the week's stats between them on a see-through #
 # backdrop; the transactions run underneath, all the way to the bottom of the screen #
 
 FLOAT_MARGIN = dp(14)       # From the screen's edges, far enough in that its rounded corners don't cut anything off #
@@ -147,7 +149,12 @@ class MainPage(Screen):
             self.app, size_hint=(None, None), size=(SORT_BUTTON_SIZE, SORT_BUTTON_SIZE), pos_hint={"center_y": 0.5}
         ))
         controls.add_widget(Widget())  # Spacer #
-        controls.add_widget(MenuButton(  # Opens the app menu (budgets, identifiers and Settings) #
+        self.search_btn = SearchButton(  # Opens the Search screen #
+            self.app, size_hint=(None, None), size=(SEARCH_BUTTON_SIZE, SEARCH_BUTTON_SIZE), pos_hint={"center_y": 0.5}
+        )
+        controls.add_widget(self.search_btn)
+        controls.add_widget(Widget(size_hint_x=None, width=TOP_BUTTON_GAP))
+        controls.add_widget(MenuButton(  # Opens the app menu (budgets, the Custom lists, Import CSV and Settings) #
             self.app, size_hint=(None, None), size=(MENU_BUTTON_SIZE, MENU_BUTTON_SIZE), pos_hint={"center_y": 0.5}
         ))
         top_bar.add_widget(controls)
@@ -157,7 +164,8 @@ class MainPage(Screen):
         # A see-through strip across the bottom: the squares sit on its floor and the stats between them grow upward #
         # Taps between them go through to the transactions #
         strip = BoxLayout(size_hint=(1, None), pos_hint={"x": 0, "y": 0}, padding=FLOAT_MARGIN, spacing=FLOAT_GAP)
-        self.history_btn = self._make_square("Spending\nHistory", app.open_history)
+        # Opens a popup to choose Spending History or Predicted Spending #
+        self.history_btn = self._make_square("Statistics", app.open_spending_popup)
         self.add_btn = self._make_square("Add", app.open_transaction_window)
         self.stats_panel = self._make_info_panel()
 

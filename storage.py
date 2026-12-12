@@ -6,9 +6,10 @@ from datetime import datetime
 
 from budget_periods import history_periods, period_bounds
 from budgets import DEFAULT_BUDGET_NAME, budget_of, for_budget, replace_settings, settings_for
+from statement_import import hash_readable_keys
 
 ## READING AND WRITING THE APP'S JSON FILES ##
-# The only place files are read or written; everything else works on plain lists and dicts #
+# The only place they're read or written; everything else works on plain lists and dicts #
 
 # Calendar months with no weekly max until the user sets one #
 # Weekly mode instead keeps every week 7 days, starting on `start_weekday` (0 = Monday) #
@@ -217,6 +218,7 @@ def decode_budgets(raw, damaged=None):
 
 ## THE APP'S OWN SETTINGS (THE SETTINGS SCREEN), IN settings.json ##
 # `list_by`: the main page's transactions a week at a time ("week") or the whole month in one list ("month") #
+# (All Budgets always lists the whole month) #
 # `category_text`: whether rows show their category's name; `category_opacity` is how solid it's drawn (0-1) #
 # `color_scheme`: the scheme's name (see ui/theme.py); `match_budget`: use the shown budget's color for it instead #
 
@@ -251,6 +253,35 @@ def decode_app_settings(raw, damaged=None):
     settings["category_opacity"] = min(max(settings["category_opacity"], low), high)
     return {key: settings[key] for key in DEFAULT_APP_SETTINGS}
 
+## BANK STATEMENTS IMPORTED SO FAR, IN imports.json ##
+# {payment method: {"spending_is_negative", "date_format", "seen"}}: how to read that account's files, as last picked #
+# (None when the file didn't need it picked), and how many of each row its files have had, by its hashed key (see #
+# statement_import.py) #
+
+def decode_imports(raw, damaged=None):
+    damaged = [] if damaged is None else damaged
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        damaged.append(raw)
+        return {}
+
+    imports = {}
+    for account, saved in raw.items():
+        if not isinstance(saved, dict) or not isinstance(saved.get("seen"), dict):
+            damaged.append(saved)
+            continue
+        negative, date_format = saved.get("spending_is_negative"), saved.get("date_format")
+        seen = {key: count for key, count in saved["seen"].items() if type(count) is int and count > 0}
+        imports[account] = {
+            "spending_is_negative": negative if isinstance(negative, bool) else None,
+            "date_format": date_format if isinstance(date_format, str) else None,
+            "seen": seen
+        }
+        if imports[account] != {"spending_is_negative": negative, "date_format": date_format, "seen": saved["seen"]}:
+            damaged.append(saved)
+    return imports
+
 # All Budgets (every budget's transactions together) has no budget of its own: it's laid out in calendar #
 # months with no max, so it shows what was spent without anything left or over #
 ALL_BUDGETS_SETTINGS = decode_budget_settings(None)
@@ -261,6 +292,7 @@ ALL_BUDGETS_SETTINGS = decode_budget_settings(None)
 
 class SavedData:
     showing_all = False     # All Budgets instead of the current budget #
+    imports = {}        # Replaced by what's saved, and never changed in place #
     _history = None     # What history_periods last worked out, and what from #
 
     def load_saved_data(self, data_dir, name_kinds):
@@ -269,6 +301,7 @@ class SavedData:
         self.budget_file = os.path.join(data_dir, "budget.json")
         self.colors_file = os.path.join(data_dir, "colors.json")
         self.app_settings_file = os.path.join(data_dir, "settings.json")
+        self.imports_file = os.path.join(data_dir, "imports.json")
 
         # Retailers, brands and payment methods the user has added for the Advanced section (retailers.json, brands.json, payment_methods.json) #
         self.names_files = {kind: os.path.join(data_dir, f"{kind}s.json") for kind in name_kinds}
@@ -278,6 +311,10 @@ class SavedData:
         self.saved_colors = self._load(self.colors_file, decode_colors)     # Picked from the color wheel, newest first #
         self.saved_names = {kind: self._load(path, decode_names) for kind, path in self.names_files.items()}
         self.app_settings = self._load(self.app_settings_file, decode_app_settings)    # The Settings screen's #
+        self.imports = self._load(self.imports_file, decode_imports)
+        hashed = hash_readable_keys(self.imports)
+        if hashed != self.imports:
+            self.save_imports(hashed)       # Straight away, so nothing readable is left in the file #
 
         # Every budget, the one being shown (its settings are `budget_settings`), and whether to ask for its name #
         budgets = self._load(self.budget_file, decode_budgets)
@@ -311,6 +348,20 @@ class SavedData:
     def save_app_settings(self, settings):
         self.app_settings = settings
         write_json(self.app_settings_file, settings)
+
+    def save_imports(self, imports):
+        self.imports = imports
+        write_json(self.imports_file, imports)
+
+    def rename_import_account(self, old, new):
+        # A renamed payment method keeps what was imported for it; renamed onto another one, the two are put together #
+        if old == new or old not in self.imports:
+            return
+        moved, kept = self.imports[old], self.imports.get(new)
+        if kept is not None:
+            seen = {key: max(moved["seen"].get(key, 0), kept["seen"].get(key, 0)) for key in {**kept["seen"], **moved["seen"]}}
+            moved = {**kept, "seen": seen}
+        self.save_imports({**{name: saved for name, saved in self.imports.items() if name != old}, new: moved})
 
     def save_names(self, kind, entries):
         self.saved_names = {**self.saved_names, kind: entries}

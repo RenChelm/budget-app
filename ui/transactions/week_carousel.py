@@ -241,7 +241,8 @@ class WeekTransactionsPage(BoxLayout):
             self.empty_label.text = f"{unit} hasn't started." if now < self.start else "No transactions yet."
 
 ## THE 4-5 WEEKS OF ONE BUDGET PERIOD (SWIPE BETWEEN WEEKS) ##
-# With `follow_list_by` (the main page), Settings can make it one page holding the whole period instead #
+# With `follow_list_by` (the main page), Settings can make it one page holding the whole period instead; All Budgets #
+# is always the whole period #
 
 class WeekCarousel(PageCarousel):
     # With the whole month on one page, the start of the week taking up most of the screen (see main.py's info panel) #
@@ -256,8 +257,12 @@ class WeekCarousel(PageCarousel):
         self.whole_period = False
 
     def lists_whole_period(self):
+        if not self.follow_list_by:
+            return False
+        if getattr(self.app, "showing_all", False):
+            return True
         settings = getattr(self.app, "app_settings", None)
-        return self.follow_list_by and settings is not None and settings["list_by"] == "month"
+        return settings is not None and settings["list_by"] == "month"
 
     def show_period(self, start, end, week_index=None, now=None):
         now = now or datetime.now()

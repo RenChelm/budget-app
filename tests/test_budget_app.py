@@ -21,6 +21,11 @@ def current_page(app):
     return app.week_carousel.current_slide
 
 
+def transaction_rows(page):
+    # Leaves out the whole month's week dividers (All Budgets starts on the whole month) #
+    return [row for row in page.rv.data if "index" in row]
+
+
 ## PERSISTENCE ON STARTUP ##
 
 def test_build_loads_persisted_transactions(tmp_path, kivy_window):
@@ -561,14 +566,14 @@ def test_budget_saved_before_weekly_mode_loads_as_monthly(tmp_path, kivy_window)
 def test_main_page_buttons_read_spending_history_and_add_with_no_budget_button(app):
     texts = [getattr(w, "text", None) for w in _root_widget(app).walk()]
 
-    assert "Spending\nHistory" in texts and "Add" in texts
+    assert "Statistics" in texts and "Add" in texts
     assert "Budget" not in texts and "View\nHistory" not in texts
 
 
 def test_main_page_buttons_stay_clear_of_the_screens_rounded_corners(app):
     from kivy.metrics import dp
 
-    labels = {"Spending\nHistory", "Add"}
+    labels = {"Statistics", "Add"}
     buttons = [w for w in _root_widget(app).walk() if getattr(w, "text", None) in labels]
     assert len(buttons) == 2
 
@@ -583,10 +588,14 @@ def test_main_page_buttons_stay_clear_of_the_screens_rounded_corners(app):
         assert button.y >= page.y + dp(10)
 
 
-def test_spending_history_button_opens_history_screen(app):
-    btn_history = next(w for w in _root_widget(app).walk() if getattr(w, "text", None) == "Spending\nHistory")
+def test_spending_history_button_opens_history_screen(app, kivy_window):
+    from ui.history.spending_popup import SpendingPopup
 
-    btn_history.dispatch("on_release")
+    btn_history = next(w for w in _root_widget(app).walk() if getattr(w, "text", None) == "Statistics")
+
+    btn_history.dispatch("on_release")      # Opens a popup to choose from first #
+    popup = next(w for w in kivy_window.children if isinstance(w, SpendingPopup))
+    popup.history_btn.dispatch("on_release")
 
     assert app.screen_manager.current == "history"
     assert len(app.history_screen.carousel.slides) >= 1
@@ -1814,8 +1823,9 @@ def test_all_budgets_shows_every_budgets_transactions(shown):
 
     assert app.showing_all
     assert app.title_label.text == "All Budgets"
-    assert len(current_page(app).rv.data) == 2
-    assert app.spent_label.text == "Spent: $12.00"
+    assert current_page(app).whole_period       # All Budgets starts on the whole month #
+    assert len(transaction_rows(current_page(app))) == 2
+    assert app.spent_label.text.endswith("\nSpent: $12.00")       # Under the week's name #
     assert app.left_label.text == ""      # No max, so nothing left or over #
     assert app.trans_label.text == "Transactions: 2"
 
@@ -1829,7 +1839,7 @@ def test_all_budgets_still_shows_a_deleted_budgets_transactions(app):
     app.show_all_budgets()
 
     assert [entry["amount"] for entry in app.budget_transactions()] == [5.0, 7.0]
-    assert len(current_page(app).rv.data) == 2
+    assert len(transaction_rows(current_page(app))) == 2
 
 
 def test_all_budgets_is_highlighted_while_shown_and_picking_a_budget_leaves_it(shown):

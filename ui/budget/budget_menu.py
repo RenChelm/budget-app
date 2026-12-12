@@ -152,7 +152,7 @@ TITLE_FONT_SIZE = sp(20)
 TITLE_PADDING = dp(12)                                  # Leaves room for "All Budgets" in full #
 CHEVRON_SPACE = dp(20)                                  # The chevron and the gap before it #
 CHEVRON_HALF = dp(4.5)
-TITLE_MAX_WIDTH = dp(190)
+TITLE_MAX_WIDTH = dp(164)                               # Clear of the search and menu buttons on a 360 dp wide screen #
 
 def possessive(name):
     # "Everyday's", "Gifts'" #

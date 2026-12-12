@@ -113,6 +113,34 @@ def test_whole_month_info_panel_shows_the_current_week_at_first(app):
     assert app.trans_label.text == "Transactions: 2"
 
 
+## ALL BUDGETS ALWAYS LISTS THE WHOLE MONTH ##
+
+def test_all_budgets_lists_the_whole_month_while_budgets_stay_week_by_week(app):
+    assert not app.week_carousel.whole_period
+
+    app.show_all_budgets()
+    assert app.week_carousel.whole_period and len(app.week_carousel.slides) == 1
+
+    app.switch_budget(app.current_budget)
+    assert not app.week_carousel.whole_period and len(app.week_carousel.slides) > 1
+
+
+def test_all_budgets_stays_on_the_whole_month_whatever_show_transactions_is_set_to(app):
+    app.change_app_settings(list_by="month")
+    app.show_all_budgets()
+    assert app.week_carousel.whole_period
+
+    app.change_app_settings(list_by="week")
+    assert app.week_carousel.whole_period and len(app.week_carousel.slides) == 1
+    app.switch_budget(app.current_budget)
+    assert not app.week_carousel.whole_period
+
+
+def test_settings_has_no_all_budgets_choice(app):
+    assert not hasattr(app.settings_screen, "all_budgets_list_by")
+    assert "all_budgets_list_by" not in app.app_settings
+
+
 ## WEEK DIVIDERS IN THE WHOLE MONTH ##
 
 DEC_WEEKS = [(datetime(2026, 12, d), datetime(2026, 12, d + 7)) for d in (1, 8, 15)] + [(datetime(2026, 12, 22), datetime(2027, 1, 1))]

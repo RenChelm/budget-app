@@ -15,7 +15,8 @@ from ui.identifiers.identifier_lists import IDENTIFIER_LISTS, open_identifier_li
 
 ## MENU ICON (THREE BARS) ##
 # The same rounded button as the budget title and the sort icon (the top bar's color, a shade darker outline, #
-# darker while pressed), square and as tall as the title. Tapping it opens the app menu (budgets, identifiers and Settings) #
+# darker while pressed), square and as tall as the title. Tapping it opens the app menu (budgets, identifiers, Import CSV #
+# and Settings). Search has its own button beside it (see search_button.py) #
 
 MENU_BUTTON_SIZE = dp(40)
 APP_MENU_WIDTH = dp(220)          # Room for "Retailers/Platforms" #
@@ -44,13 +45,14 @@ class GearIcon(Widget):
             tooth.points = [cx + cos * radius, cy + sin * radius, cx + cos * self.width / 2, cy + sin * self.width / 2]
 
 ## THE APP MENU (THE SAME CARD AS THE BUDGET AND SORT MENUS) ##
-# Budgets (the list to add, edit or remove budgets), "IDENTIFIERS": the user's own lists (categories, retailers, #
-# brands, payment methods), then Settings #
+# Budgets (the list to add, edit or remove budgets), "CUSTOM": the user's own lists (categories, retailers, #
+# brands, payment methods), then Import CSV and Settings #
 # Budgets and the identifier lists open over the menu, which stays showing under them until they close; closing one #
-# (however it's closed) closes the menu too, back to the main page. Settings is a screen of its own, so picking it #
-# closes the menu, and the screen changes once it's gone #
+# (however it's closed) closes the menu too, back to the main page. Settings is a screen of its own and Import CSV #
+# starts with a file picker (Android's own, on a phone), so picking one closes the menu, and it opens once that's gone #
 
 BUDGETS = "budgets"
+IMPORT = "import"
 SETTINGS = "settings"
 
 class AppMenu(CardMenu):
@@ -59,8 +61,8 @@ class AppMenu(CardMenu):
         self.rows = []
 
     def pick(self, value):
-        # Only Settings closes the menu, and the screen only changes once the menu has finished fading away #
-        if value[0] == SETTINGS:
+        # Only these close the menu, and they only open once the menu has finished fading away #
+        if value[0] in (IMPORT, SETTINGS):
             self.dismiss()
             self.when_closed(lambda: self.on_pick(value))
         else:
@@ -84,18 +86,20 @@ class AppMenu(CardMenu):
         self.budgets_row = self._row("Budgets", (BUDGETS,))
         self.card.add_widget(self.budgets_row)
         self.card.add_widget(menu_divider())
-        self.card.add_widget(menu_header("IDENTIFIERS"))
+        self.card.add_widget(menu_header("CUSTOM"))
         self.identifier_rows = [self._row(text, ("identifier", kind)) for kind, text in IDENTIFIER_LISTS.items()]
         self.card.add_widget(self._group(self.identifier_rows))
         self.card.add_widget(menu_divider())
         self.settings_row = self._row("Settings", (SETTINGS,), GearIcon())
-        self.card.add_widget(self.settings_row)
-        self.rows = [self.budgets_row] + self.identifier_rows + [self.settings_row]
+        self.import_row = self._row("Import CSV", (IMPORT,))
+        self.card.add_widget(self._group([self.import_row, self.settings_row]))
+        self.rows = [self.budgets_row] + self.identifier_rows + [self.import_row, self.settings_row]
 
-        # Worked out from the row sizes, since the card isn't laid out yet #
+        # Worked out from the row sizes, since the card isn't laid out yet: Budgets on its own, then two groups of rows #
+        # with spacing between their rows, but not between groups #
         rows = len(self.rows)
         self.height = (2 * CARD_PADDING + HEADER_HEIGHT + 2 * DIVIDER_HEIGHT + 5 * self.card.spacing
-                       + rows * ROW_HEIGHT + (len(self.identifier_rows) - 1) * ROW_SPACING)
+                       + rows * ROW_HEIGHT + (rows - 3) * ROW_SPACING)
 
     def _row(self, text, value, icon=None):
         row = MenuRow(text, value, icon)
@@ -141,6 +145,9 @@ class MenuButton(RoundedButton):
             return
         if value[0] == SETTINGS:
             self.app.open_settings()
+            return
+        if value[0] == IMPORT:
+            self.app.open_import()
             return
         if value[0] == BUDGETS:
             popup = BudgetListPopup(self.app)

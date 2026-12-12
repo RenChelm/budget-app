@@ -49,7 +49,7 @@ def test_main_pages_two_buttons_are_rounded_squares(tmp_path, kivy_window):
     app._user_data_dir = str(tmp_path)
     root = app.build()
 
-    labels = {"Spending\nHistory", "Add"}
+    labels = {"Statistics", "Add"}
     buttons = [w for w in root.walk() if getattr(w, "text", None) in labels]
     assert len(buttons) == 2
     assert all(isinstance(button, RoundedButton) for button in buttons)

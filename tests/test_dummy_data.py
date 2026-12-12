@@ -30,14 +30,18 @@ def _load(dummy_data, tmp_path, **kwargs):
     return app
 
 
-def test_dummy_data_loads_four_budgets_with_transactions_up_to_now(dummy_data, tmp_path):
+BUDGETS = ["Everyday", "Weekend Trip", "Side Hustle", "Gifts", "Pets", "Holiday Fund"]
+
+
+def test_dummy_data_loads_six_budgets_with_transactions_up_to_now(dummy_data, tmp_path):
     app = _load(dummy_data, tmp_path)
 
-    assert [budget["name"] for budget in app.budgets] == ["Everyday", "Weekend Trip", "Side Hustle", "Gifts"]
+    assert [budget["name"] for budget in app.budgets] == BUDGETS
     assert app.budget_needs_name is False
     assert all(entry["timestamp"] <= NOW for entry in app.saved_amounts)
-    for budget in app.budgets:
-        assert for_budget(app.saved_amounts, budget["name"], "Everyday")
+    for name in BUDGETS[:-1]:
+        assert for_budget(app.saved_amounts, name, "Everyday")
+    assert not for_budget(app.saved_amounts, "Holiday Fund", "Everyday")
     assert app.budgets[1]["settings"]["max_per"] == "month"
     assert app.budgets[2]["settings"]["mode"] == "weekly"
 
@@ -71,3 +75,67 @@ def test_writing_dummy_data_backs_up_whats_there(dummy_data, tmp_path):
     backups = [path for path in tmp_path.iterdir() if path.name.startswith("budget-backup-")]
     assert len(backups) == 1
     assert (backups[0] / "transactions.json").read_text() == "[]"
+
+
+## GOING BACK MONTHS ##
+
+def test_dummy_data_goes_back_eighteen_months_or_as_many_as_asked(dummy_data, tmp_path):
+    oldest = min(entry["timestamp"] for entry in _load(dummy_data, tmp_path).saved_amounts)
+    assert oldest < datetime(2025, 7, 1)
+
+    short = dummy_data.build(NOW, seed=7, months=3)["transactions.json"]
+    assert min(entry["timestamp"] for entry in short) >= datetime(2026, 9, 1)
+
+
+def test_dummy_data_is_busier_around_the_holidays(dummy_data, tmp_path):
+    entries = [e for e in _load(dummy_data, tmp_path).saved_amounts if e.get("budget") in (None, "Everyday")]
+    count = lambda year, month: sum(1 for e in entries if (e["timestamp"].year, e["timestamp"].month) == (year, month))
+    assert count(2025, 12) > count(2026, 1)
+
+
+## PREDICTED SPENDING ##
+
+def test_each_budget_shows_a_different_side_of_predicted_spending(dummy_data, tmp_path):
+    from predictions import predict_budgets
+
+    app = _load(dummy_data, tmp_path)
+    found = {budget["name"]: prediction for budget, prediction in
+             predict_budgets(app.budgets, app.saved_amounts, app.default_budget, NOW)}
+
+    assert found["Everyday"]["based_on"] == 6 and found["Everyday"]["next_month"] is not None
+    assert found["Everyday"]["projected_left"] is not None
+    assert found["Gifts"]["projected_left"] is None             # No max #
+    assert found["Pets"]["based_on"] == 0 and found["Pets"]["has_data"]
+    assert not found["Holiday Fund"]["has_data"]
+
+
+## IMPORTED BANK STATEMENTS ##
+
+def test_dummy_data_remembers_earlier_visa_statements(dummy_data, tmp_path):
+    app = _load(dummy_data, tmp_path)
+
+    visa = app.imports["Visa"]
+    assert visa["spending_is_negative"] is True and visa["date_format"] == "%m/%d/%Y"
+    assert visa["seen"]
+    imported = [e for e in app.saved_amounts if e["payment_method"] == "Visa" and e["timestamp"].hour == 0
+                and e["note"] and e["note"].isupper()]
+    assert len(imported) >= 20
+
+
+def test_the_dummy_statement_has_a_row_for_every_review_note(dummy_data, tmp_path):
+    from statement_import import MONEY_IN, SEEN, TRANSFER, TYPED_IN, check_rows, parse_rows, read_statement
+
+    app = _load(dummy_data, tmp_path)
+    data = (tmp_path / dummy_data.STATEMENT_FILE).read_bytes()
+    statement = read_statement(data)
+    rows, problems = parse_rows(statement, "%m/%d/%Y", True, NOW)
+    notes = check_rows(rows, app.saved_amounts, "Visa", app.imports["Visa"]["seen"])
+
+    assert {SEEN, TYPED_IN, TRANSFER, MONEY_IN, None} <= set(notes)
+    assert len(problems) == 1
+
+
+def test_the_old_format_has_no_imports_or_statement(dummy_data):
+    files = dummy_data.build(NOW, seed=7, old_format=True)
+    assert files["imports.json"] == {}
+    assert dummy_data.STATEMENT_FILE not in files

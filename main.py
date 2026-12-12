@@ -13,6 +13,7 @@ from datetime import datetime
 from budgets import add_budget, edit_budget, name_problem, rename_budget, replace_settings, settings_for, with_budgets_filled_in
 from budget_periods import pending_carry_over, period_bounds, set_carry_over, week_summary, with_maxes
 from named_lists import NAME_KINDS, delete_entry
+from statement_import import mark_seen, read_statement, to_transaction
 from storage import SavedData, decode_budget_settings
 from transactions import delete_transaction, rename_in_transactions
 from ui.budget.budget_menu import ALL_BUDGETS
@@ -21,8 +22,13 @@ from ui.budget.carry_over_popup import CarryOverPopup
 from ui.common.card_popup import CardPopup
 from ui.buttons.flat_button import show_color
 from ui.history.history_screen import HistoryScreen
+from ui.history.spending_popup import SpendingPopup
 from ui.history.week_screen import WeekScreen
+from ui.importing.file_picker import pick_file
+from ui.importing.import_popup import ImportPopup
 from ui.main_page import MainPage, info_panel_text, week_label
+from ui.predictions.predictions_screen import PredictionsScreen
+from ui.search.search_screen import SearchScreen
 from ui.settings.settings_screen import SettingsScreen
 from ui import theme
 from ui.system.back_swipe import filter_back_swipes
@@ -40,6 +46,7 @@ class BudgetApp(SavedData, App):
         self.sort_descending = True
         self.carry_over_popup = None
         self.name_popup = None
+        self.importing = False      # From picking a bank statement until it's imported or backed out of #
         self.selected_category = None       # Picked in the add or edit popup that's open #
 
         # Transactions, categories, saved colors, retailers, brands and budget settings #
@@ -71,6 +78,12 @@ class BudgetApp(SavedData, App):
 
         self.settings_screen = SettingsScreen(self, name="settings")
         self.screen_manager.add_widget(self.settings_screen)
+
+        self.search_screen = SearchScreen(self, name="search")
+        self.screen_manager.add_widget(self.search_screen)
+
+        self.predictions_screen = PredictionsScreen(self, name="predictions")
+        self.screen_manager.add_widget(self.predictions_screen)
 
         self.update_display()
 
@@ -110,6 +123,16 @@ class BudgetApp(SavedData, App):
         self.screen_manager.transition.direction = direction
         self.screen_manager.current = name
 
+    def open_spending_popup(self, instance=None):
+        # The Statistics button: Spending History or Predicted Spending #
+        popup = SpendingPopup(self)
+        popup.open()
+        return popup
+
+    def open_predictions(self):
+        self.predictions_screen.refresh()
+        self.go_to_screen("predictions", "left")
+
     def open_history(self, instance=None):
         self.history_screen.refresh()
         self.go_to_screen("history", "left")
@@ -121,6 +144,10 @@ class BudgetApp(SavedData, App):
     def open_settings(self):
         self.settings_screen.refresh()
         self.go_to_screen("settings", "left")
+
+    def open_search(self):
+        self.search_screen.show()
+        self.go_to_screen("search", "left")
 
     def show_history(self, *args):
         # Returns to the period the week came from, not the current one #
@@ -283,8 +310,8 @@ class BudgetApp(SavedData, App):
 
     def check_carry_over(self):
         # Asks once whether to move what was left (or overspent) in the week/period that just ended onto the current one #
-        # Waits while the budget is being named, which asks about it once it's done #
-        if self.carry_over_popup is not None or self.name_popup is not None:
+        # Waits while the budget is being named or a statement imported, which ask about it once they're done #
+        if self.carry_over_popup is not None or self.name_popup is not None or self.importing:
             return
 
         pending = pending_carry_over(self.history_periods(datetime.now()), self.budget_settings["mode"])
@@ -323,6 +350,48 @@ class BudgetApp(SavedData, App):
         day = page.start.date() if page.end <= datetime.now() else None
         AddTransactionPopup(self, day=day).open()
 
+    ## IMPORTING A BANK STATEMENT - METHODS ##
+
+    def open_import(self):
+        # Pick a file, say how to read it, choose which of its transactions to add (see ui/importing/) #
+        # Coming back from Android's file picker resumes the app, which mustn't ask about carry-overs partway #
+        if self.importing:
+            return
+        self.importing = True
+        pick_file(self.open_statement, self.end_import)
+
+    def open_statement(self, data):
+        try:
+            popup = ImportPopup(self, read_statement(data))
+        except ValueError as error:
+            self.end_import(str(error))
+            return
+        popup.bind(on_dismiss=lambda inst: self.end_import() if not inst.imported else None)
+        popup.open()
+
+    def end_import(self, problem=None):
+        self.importing = False
+        if problem:
+            self.show_error(problem)
+        else:
+            self.check_carry_over()
+
+    def import_rows(self, rows, chosen, account, budget, how):
+        # Adds the `chosen` rows, and remembers all of the file's `rows` and `how` to read the account's next file #
+        # The transactions are saved first: if the app closes in between, they're matched as already added next time #
+        self.save_transactions(self.saved_amounts + [to_transaction(row, account, budget) for row in chosen])
+        seen = self.imports.get(account, {}).get("seen", {})
+        self.save_imports({**self.imports, account: {**how, "seen": mark_seen(rows, seen)}})
+        self.update_display()
+
+        count = len(chosen)
+        message = f"Added {count} transaction{'' if count == 1 else 's'}\nto {budget}."
+        settings = settings_for(self.budgets, budget)
+        if any(row["timestamp"] < period_bounds(datetime.now(), settings)[0] for row in chosen):
+            message += "\n\nSome are from past months, so what\nthose had left may have changed."
+        popup = self.show_message("Import Finished", message)
+        popup.bind(on_dismiss=lambda inst: self.end_import())
+
     ## CATEGORY SELECTION - METHOD ##
 
     def select_category(self, category, category_btn, popup):
@@ -344,15 +413,19 @@ class BudgetApp(SavedData, App):
     def open_edit_window(self, index):
         EditTransactionPopup(self, index).open()
 
-    ## ERROR POPUP - METHOD ##
+    ## MESSAGE POPUPS - METHODS ##
 
     def show_error(self, message):
+        self.show_message("Error", message, size_hint=(0.6, 0.3))
+
+    def show_message(self, title, message, size_hint=(0.8, 0.3)):
         popup = CardPopup(
-            title="Error",
-            content=Label(text=message),
-            size_hint=(0.6, 0.3)
+            title=title,
+            content=Label(text=message, halign="center"),
+            size_hint=size_hint
         )
         popup.open()
+        return popup
 
     ## SORTING - METHODS ##
     # The week pages sort with these settings (see sorted_transactions in transactions.py) #
@@ -376,7 +449,7 @@ class BudgetApp(SavedData, App):
             return
         self.save_app_settings(new)
 
-        if new["list_by"] != old["list_by"]:
+        if self.week_carousel.whole_period != self.week_carousel.lists_whole_period():
             # The main page's pages are made again, a week each or one for the whole month #
             start, end = self.week_carousel.period
             self.week_carousel.show_period(start, end)
@@ -406,6 +479,10 @@ class BudgetApp(SavedData, App):
         self.week_carousel.refresh()
         if self.screen_manager.current == "week":
             self.week_screen.carousel.refresh()
+        if self.screen_manager.current == "search":
+            self.search_screen.refresh()
+        if self.screen_manager.current == "predictions":
+            self.predictions_screen.refresh()
         if self.screen_manager.current == "settings":
             self.settings_screen.refresh()
 
@@ -415,8 +492,9 @@ class BudgetApp(SavedData, App):
         now = datetime.now()
         start, end = period_bounds(now, self.budget_settings)
 
-        # Rebuild the week pages when a new period begins or the budget settings change #
-        if self.week_carousel.period != (start, end):
+        # Rebuild the week pages when a new period begins, the budget settings change, or a switch to or from All #
+        # Budgets changes whether it's a week a page or the whole month (All Budgets is always the whole month) #
+        if self.week_carousel.period != (start, end) or self.week_carousel.whole_period != self.week_carousel.lists_whole_period():
             self.week_carousel.show_period(start, end, now=now)
         else:
             self.week_carousel.refresh(now)
@@ -424,6 +502,12 @@ class BudgetApp(SavedData, App):
         # A week opened from History is laid out again each time it's opened, so it only needs this while it's showing #
         if self.screen_manager.current == "week":
             self.week_screen.carousel.refresh(now)
+
+        # What's found is searched again, so an edited or deleted transaction shows as it is now #
+        if self.screen_manager.current == "search":
+            self.search_screen.refresh(now)
+        if self.screen_manager.current == "predictions":
+            self.predictions_screen.refresh(now)
 
         self.update_info_panel(now)
         self.update_title()

@@ -90,6 +90,8 @@ class NameSelectPopup(SearchListPopup):
         # Transactions only have its name, so a new color alone doesn't change them or the main page #
         if new_name != old_name:
             self.app.save_transactions(rename_in_transactions(self.app.saved_amounts, self.kind, old_name, new_name))
+            if self.kind == "payment_method":
+                self.app.rename_import_account(old_name, new_name)
             self.app.update_display()
 
         if self.on_rename is not None:

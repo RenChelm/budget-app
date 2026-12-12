@@ -34,10 +34,13 @@ scripts/emulator/run_on_emulator.sh --fresh    # uninstall first (wipes saved da
 kivyenv/bin/python scripts/dummy_data.py              # desktop app (~/.config/budget)
 kivyenv/bin/python scripts/dummy_data.py --emulator   # debug APK on the running emulator
 ```
-- Makes about 8 months of transactions across four budgets: Everyday (monthly, weekly maxes that changed partway, a long week max), Weekend Trip (monthly with one monthly max, over budget this month), Side Hustle (weekly, weeks starting Sunday) and Gifts (no max).
+- Makes 18 months of transactions across six budgets: Everyday (monthly, weekly maxes that changed partway, a long week max), Weekend Trip (monthly with one monthly max, summer trips and over budget this month), Side Hustle (weekly, weeks starting Sunday), Gifts (no max, busier around the holidays), Pets (started this month) and Holiday Fund (a max but nothing spent).
+- Everyday's spending is seasonal and has risen over the last few months, so Predicted Spending shows a trend; Pets is predicted from this month alone and Holiday Fund has nothing to predict from.
 - Covers custom categories and colors, retailers/platforms, brands/creators and payment methods (with and without colors, some too long to fit), long notes, refunds, money coming in, transactions left out of the budget, answered carry-overs, and an unanswered one for last month so the carry-over question shows on opening.
+- Includes Visa transactions imported from earlier statements (and `imports.json` remembering them), plus `dummy_statement.csv`, a new Visa statement to try Import CSV with. Its rows include ones already imported, one already added by hand, a card payment, a refund, a line that can't be read and new purchases. It's written into the data folder on desktop, and to Download on the emulator.
+- The Settings screen's `settings.json` is left as it was.
 - Whatever was there is backed up first, next to the data folder (`~/.config/budget-backup-<time>`) or, for the emulator, in `~/.config/budget-emulator-backups/`. To put the desktop data back, copy the backup's files over `~/.config/budget`.
-- `--old-format` writes one budget the way the app saved it before multiple budgets, so the app asks for its name on opening. `--seed <number>` gives different (but repeatable) data. `--dir <folder>` writes somewhere else.
+- `--old-format` writes one budget the way the app saved it before multiple budgets, so the app asks for its name on opening. `--seed <number>` gives different (but repeatable) data. `--months <number>` changes how far back it goes. `--dir <folder>` writes somewhere else.
 - `--emulator` needs a debug build installed (it uses `adb run-as`), and stops the app first.
 
 ## Creating a Release

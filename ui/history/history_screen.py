@@ -9,9 +9,11 @@ from kivy.metrics import dp, sp
 
 from budget_periods import format_money, format_period
 from named_lists import name_color
+from past_months import months_text, past_months, past_stats, trend_text
 from ui.budget.budget_menu import ALL_BUDGETS, BudgetTitle, possessive
 from ui.common.back_screen import BackScreen
 from ui.common.layout import fill_text
+from ui.common.stat_row import stat_row
 from ui.history.carry_over_button import CarryOverButton
 from ui.common.page_carousel import PageCarousel
 from ui.history.spending_chart import CategoryChart, NameChart
@@ -69,21 +71,23 @@ def with_name_colors(period, saved_names):
 class PeriodPage(BoxLayout):
     # `all_budgets` is All Budgets: every budget's spending together, with no max to be under or over #
     # `category_opacity` is how solid the week rows draw their top category's name (0 hides it; set in Settings) #
+    # `past` is how the months before this one went (see past_months.py), or None when there are none #
     def __init__(self, period, previous_period=None, next_period=None, on_week_tap=None, on_carry_over=None, mode="monthly",
-                 all_budgets=False, category_opacity=CATEGORY_TEXT_OPACITY, **kwargs):
+                 all_budgets=False, category_opacity=CATEGORY_TEXT_OPACITY, past=None, **kwargs):
         super().__init__(orientation="vertical", **kwargs)
         self.period = period
         self.all_budgets = all_budgets
-        self.key = self.key_for(period, previous_period, next_period, mode, all_budgets, category_opacity)
+        self.past = past
+        self.key = self.key_for(period, previous_period, next_period, mode, all_budgets, category_opacity, past)
         self.built = False
         self._build_args = (previous_period, next_period, on_week_tap, on_carry_over, mode, category_opacity)
 
     @staticmethod
-    def key_for(period, previous_period, next_period, mode, all_budgets=False, category_opacity=CATEGORY_TEXT_OPACITY):
+    def key_for(period, previous_period, next_period, mode, all_budgets=False, category_opacity=CATEGORY_TEXT_OPACITY, past=None):
         # Everything the page shows; an equal key means a cached page is still right #
         # Saved data is never changed in place (each change makes a new list), so the key needs no copy of the period #
         bounds = lambda neighbor: (neighbor["start"], neighbor["end"]) if neighbor else None
-        return (mode, all_budgets, period, bounds(previous_period), bounds(next_period), category_opacity)
+        return (mode, all_budgets, period, bounds(previous_period), bounds(next_period), category_opacity, past)
 
     def build(self):
         # Pages are built when they're first about to be seen, since building every period's charts is slow #
@@ -168,6 +172,13 @@ class PeriodPage(BoxLayout):
             self.week_rows.append(row)
             self.content.add_widget(row)
 
+        ## HOW THE MONTHS BEFORE THIS ONE WENT (NOTHING ON THE FIRST MONTH) ##
+
+        self.past_section = None
+        if self.past is not None:
+            self.past_section = self._make_past_section(self.past)
+            self.content.add_widget(self.past_section)
+
         ## SPENDING BY CATEGORY, RETAILER, BRAND AND PAYMENT METHOD ##
 
         self.category_chart = CategoryChart(period["categories"])
@@ -189,6 +200,26 @@ class PeriodPage(BoxLayout):
         hints.add_widget(self.older_label)
         hints.add_widget(self.newer_label)
         self.add_widget(hints)
+
+    def _make_past_section(self, past):
+        # "Past 6 Months", then their average, trend and biggest category #
+        section = BoxLayout(orientation="vertical", size_hint_y=None, padding=[dp(6), dp(8), dp(6), 0], spacing=dp(2))
+        section.bind(minimum_height=section.setter("height"))
+        months = months_text(past["months"])
+        title = self._make_header_label(f"Past {months.title()}", sp(16), bold=True)
+        title.size_hint_y, title.height = None, dp(28)
+        section.add_widget(title)
+
+        section.rows = [
+            stat_row("Monthly average", format_money(past["average"])),
+            stat_row("Trend", trend_text(past["trend"])),
+        ]
+        top = past["top_category"]
+        if top is not None:
+            section.rows.append(stat_row("Biggest category", f"{top['name'] or 'Uncategorized'} · {format_money(top['per_month'])}/mo"))
+        for row in section.rows:
+            section.add_widget(row)
+        return section
 
     def _make_header_label(self, text, font_size, bold=False):
         label = Label(text=text, font_size=font_size, bold=bold, halign="center", valign="middle")
@@ -269,8 +300,9 @@ class HistoryScreen(BackScreen):
             previous_period = periods[i - 1] if i > 0 else None
             next_period = periods[i + 1] if i + 1 < len(periods) else None
 
+            past = past_stats(past_months(periods, i))
             page = cached.get(period["start"])
-            if page is None or page.key != PeriodPage.key_for(period, previous_period, next_period, mode, all_budgets, opacity):
+            if page is None or page.key != PeriodPage.key_for(period, previous_period, next_period, mode, all_budgets, opacity, past):
                 page = PeriodPage(
                     period,
                     previous_period=previous_period,
@@ -279,7 +311,8 @@ class HistoryScreen(BackScreen):
                     on_carry_over=self.app.set_carry_over,
                     mode=mode,
                     all_budgets=all_budgets,
-                    category_opacity=opacity
+                    category_opacity=opacity,
+                    past=past
                 )
             pages.append(page)
 

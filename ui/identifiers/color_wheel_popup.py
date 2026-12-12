@@ -6,9 +6,9 @@ from kivy.graphics.texture import Texture
 from kivy.metrics import dp
 from kivy.properties import NumericProperty
 from kivy.uix.label import Label
-from kivy.uix.slider import Slider
 from kivy.uix.widget import Widget
 
+from ui.inputs.themed_slider import ThemedSlider
 from ui.buttons.flat_button import wide_button
 from ui.common.color_utils import contrast_color
 from ui.common.expanding_popup import ExpandingPopup, form_layout
@@ -155,7 +155,7 @@ class ColorWheelPopup(ExpandingPopup):
         self.wheel.bind(width=lambda inst, width: setattr(inst, "height", width * 0.8))
 
         brightness_label = Label(text="Brightness", size_hint_y=None, height=dp(20))
-        self.brightness = Slider(min=0, max=1, value=value, size_hint_y=None, height=dp(36))
+        self.brightness = ThemedSlider(min=0, max=1, value=value, size_hint_y=None, height=dp(36))
         self.brightness.bind(value=lambda inst, val: setattr(self.wheel, "value", val))
 
         self.preview = ColorPreview(size_hint_y=None, height=dp(40))

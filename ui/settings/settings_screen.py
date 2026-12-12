@@ -6,7 +6,6 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
 from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
-from kivy.uix.slider import Slider
 from kivy.metrics import dp, sp
 
 from storage import CATEGORY_OPACITY_RANGE
@@ -16,6 +15,7 @@ from ui.common.back_screen import BackScreen
 from ui.common.layout import fill_text, wrap_text
 from ui.inputs.check_row import CheckRow
 from ui.inputs.choice_row import ChoiceRow
+from ui.inputs.themed_slider import ThemedSlider
 from ui.theme import SCHEME_NAMES, WHITE, faded, named_scheme
 from ui.transactions.entry_row import ROW_HEIGHT, EntryRow
 
@@ -119,8 +119,8 @@ class SettingsScreen(BackScreen):
         self.content.add_widget(opacity_row)
 
         low, high = CATEGORY_OPACITY_RANGE
-        self.opacity_slider = Slider(min=low, max=high, step=0.01, value_track=True, value_track_width=dp(3),
-                                     size_hint_y=None, height=dp(36))
+        self.opacity_slider = ThemedSlider(min=low, max=high, step=0.01,
+                                           size_hint_y=None, height=dp(36))
         self.opacity_slider.bind(value=self._slid)
         self.content.add_widget(self.opacity_slider)
         self._save_opacity = Clock.create_trigger(self._commit_opacity, SAVE_DELAY)
@@ -192,7 +192,6 @@ class SettingsScreen(BackScreen):
         )
         self.category_text.active = settings["category_text"]
         self.opacity_slider.value = settings["category_opacity"]
-        self.opacity_slider.value_track_color = theme.color("accent")
         self.opacity_slider.disabled = not settings["category_text"]
         for widget in (self.opacity_title, self.opacity_value, self.opacity_slider):
             widget.opacity = 1 if settings["category_text"] else 0.4

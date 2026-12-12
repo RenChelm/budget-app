@@ -61,11 +61,11 @@ def test_the_main_page_has_no_identifiers_button(app):
     assert "Identifiers" not in texts and "Add" in texts
 
 
-def test_the_app_menu_lists_budgets_then_the_identifiers_then_settings(app):
+def test_the_app_menu_lists_budgets_then_the_identifiers_then_import_and_settings(app):
     menu = opened_menu(app)
 
     assert [row.label.text for row in menu.rows] == [
-        "Budgets", "Categories", "Retailers/Platforms", "Brands/Creators", "Payment Methods", "Settings"
+        "Budgets", "Categories", "Retailers/Platforms", "Brands/Creators", "Payment Methods", "Import CSV", "Settings"
     ]
     menu.dismiss(animation=False)
 
