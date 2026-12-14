@@ -9,8 +9,8 @@ from kivy.graphics import Color, RoundedRectangle, Line
 from kivy.properties import BooleanProperty, StringProperty, NumericProperty, ListProperty
 from kivy.metrics import dp
 
-from budget_periods import format_money
-from transactions import in_budget
+from core.budget_periods import format_money
+from core.transactions import in_budget
 from ui.common.color_utils import contrast_color
 from ui.common.stretched_text import StretchedText
 from ui import theme

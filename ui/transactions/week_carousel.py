@@ -11,8 +11,8 @@ from kivy.uix.recycleview import RecycleView
 from kivy.uix.recycleboxlayout import RecycleBoxLayout
 from kivy.metrics import dp, sp
 
-from budget_periods import format_range, period_weeks
-from transactions import sorted_transactions
+from core.budget_periods import format_range, period_weeks
+from core.transactions import sorted_transactions
 from ui.buttons.chevron_button import ChevronButton
 from ui.transactions.entry_row import CATEGORY_TEXT_OPACITY, ROW_HEIGHT, EntryRow, row_data
 from ui.common.page_carousel import PageCarousel

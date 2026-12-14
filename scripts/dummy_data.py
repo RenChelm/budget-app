@@ -16,7 +16,8 @@ What it makes, from 18 months back (--months) up to today:
   - Weekend Trip: monthly budget starting on the 15th with one monthly max: trips in the summers, and a big one
     this month that goes over
   - Side Hustle: weekly budget, weeks starting on Sunday, with a small weekly max and weekly carry-overs
-  - Gifts: no max set, a few transactions most months and more around the holidays
+  - Gifts: no max set, months starting on a Sunday like Side Hustle's weeks (so every month is 4 weeks), a few
+    transactions most months and more around the holidays
   - Pets: started this month, so Predicted Spending works from this month's pace alone
   - Holiday Fund: a max but nothing spent yet, so Predicted Spending has nothing to work from
   - Categories (defaults plus custom ones, one with a color-wheel color), saved colors, and retailers/platforms,
@@ -47,12 +48,12 @@ from datetime import datetime, timedelta
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PROJECT_DIR)
 
-from budget_periods import history_periods, set_carry_over          # noqa: E402
-from budgets import for_budget                                      # noqa: E402
-from named_lists import DEFAULT_CATEGORIES                          # noqa: E402
-from statement_import import mark_seen, to_transaction              # noqa: E402
-from storage import DEFAULT_BUDGET_SETTINGS, write_json             # noqa: E402
-from transactions import refund_for                                 # noqa: E402
+from core.budget_periods import history_periods, set_carry_over, week_start  # noqa: E402
+from core.budgets import for_budget                                          # noqa: E402
+from core.named_lists import DEFAULT_CATEGORIES                              # noqa: E402
+from core.statement_import import mark_seen, to_transaction                  # noqa: E402
+from core.storage import DEFAULT_BUDGET_SETTINGS, write_json                 # noqa: E402
+from core.transactions import refund_for                                     # noqa: E402
 
 DATA_FILES = [
     "transactions.json", "categories.json", "budget.json", "colors.json",
@@ -267,6 +268,16 @@ def hustle_settings(now, months):
         "weekly_max_history": [{"from": months_back(now, months), "amount": 60.0}],
     }
 
+def gifts_settings(now, months):
+    # Months start on a Sunday, lining up with Side Hustle's weeks, so every month is 4 weeks #
+    return {
+        **DEFAULT_BUDGET_SETTINGS,
+        "mode": "monthly",
+        "start_weekday": 6,     # Sunday #
+        "start_on": "weekday",
+        "four_week_start": week_start(months_back(now, months), 6),
+    }
+
 def monthly_max_settings(now, amount):
     # One monthly max from this month on #
     return {
@@ -432,7 +443,7 @@ def build(now, seed, old_format=False, months=MONTHS):
         budgets += [
             {"name": "Weekend Trip", "color": [0.3, 0.7, 0.5, 1], "settings": trip_settings(now, months)},
             {"name": "Side Hustle", "color": None, "settings": hustle_settings(now, months)},
-            {"name": "Gifts", "color": [0.9, 0.4, 0.7, 1], "settings": dict(DEFAULT_BUDGET_SETTINGS)},
+            {"name": "Gifts", "color": [0.9, 0.4, 0.7, 1], "settings": gifts_settings(now, months)},
             {"name": "Pets", "color": [0.95, 0.75, 0.6, 1], "settings": monthly_max_settings(now, 120.0)},
             {"name": "Holiday Fund", "color": [0.55, 0.12, 0.35, 1], "settings": monthly_max_settings(now, 300.0)},
         ]

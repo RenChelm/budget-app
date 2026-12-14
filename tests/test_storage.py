@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from storage import (
+from core.storage import (
     DEFAULT_BUDGET_SETTINGS,
     SavedData,
     decode_budget_settings,
@@ -83,6 +83,23 @@ def test_decode_budget_settings_keeps_defaults_for_anything_missing_and_turns_te
     assert settings["weekly_max_history"] == [{"from": datetime(2026, 10, 15), "amount": 150.0}]
     assert settings["long_week_max_history"] == []
     assert (settings["carry_overs"][0]["start"], settings["carry_overs"][0]["end"]) == (datetime(2026, 10, 5), datetime(2026, 10, 12))
+
+
+def test_decode_budget_settings_reads_four_week_months():
+    settings = decode_budget_settings({"start_on": "weekday", "start_weekday": 6, "four_week_start": "2026-11-29 00:00:00"})
+
+    assert (settings["start_on"], settings["start_weekday"]) == ("weekday", 6)
+    assert settings["four_week_start"] == datetime(2026, 11, 29)
+
+
+@pytest.mark.parametrize("four_week_start", [None, "not a date", 5])
+def test_four_week_months_without_a_usable_start_go_back_to_a_day_of_the_month(four_week_start):
+    damaged = []
+
+    settings = decode_budget_settings({"start_on": "weekday", "four_week_start": four_week_start}, damaged)
+
+    assert (settings["start_on"], settings["four_week_start"]) == ("day", None)
+    assert damaged
 
 
 def test_decoded_budget_settings_never_share_the_defaults_lists():
@@ -244,7 +261,7 @@ def test_a_save_that_fails_partway_leaves_the_last_one_as_it_was(tmp_path, monke
     if broken == "open":
         monkeypatch.setattr("builtins.open", fail)
     else:
-        monkeypatch.setattr(f"storage.os.{broken}", fail)
+        monkeypatch.setattr(f"core.storage.os.{broken}", fail)
     with pytest.raises(OSError):
         write_json(str(path), [4])
     monkeypatch.undo()
@@ -344,7 +361,7 @@ NOW = datetime(2026, 10, 22, 9)
 @pytest.fixture
 def worked_out(app, monkeypatch):
     # Counts the times the history is really worked out #
-    import storage
+    from core import storage
     calls = []
     real = storage.history_periods
     monkeypatch.setattr(storage, "history_periods", lambda *args, **kwargs: calls.append(args) or real(*args, **kwargs))

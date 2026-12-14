@@ -2,7 +2,7 @@ from bisect import bisect_right
 from calendar import monthrange
 from datetime import datetime, timedelta
 
-from transactions import in_budget
+from core.transactions import in_budget
 
 ## MONEY ##
 
@@ -49,6 +49,33 @@ def weekly_period_start(moment, start_weekday):
 def next_weekly_period_start(start, start_weekday):
     return _first_week_start(*_shift_month(start.year, start.month, 1), start_weekday)
 
+## PERIOD BOUNDARIES (MONTHLY, STARTING ON A WEEKDAY: EVERY MONTH IS 4 WEEKS) ##
+# Lines a monthly budget's weeks up with weekly budgets'. Its months are counted in 4-week steps from #
+# `four_week_start` (the start of any one of them), so they drift through the calendar, 13 a year #
+
+FOUR_WEEKS = timedelta(weeks=4)
+
+def four_weeks_on(settings):
+    return settings["mode"] == "monthly" and settings.get("start_on") == "weekday"
+
+def four_week_period_start(moment, four_week_start):
+    day = datetime(moment.year, moment.month, moment.day)
+    return four_week_start + FOUR_WEEKS * ((day - four_week_start).days // 28)
+
+def with_period_changes(settings, changes, now):
+    # A copy of a budget's settings with `changes` made (any of mode, start_day, start_weekday, start_on and max_per) #
+    # Turning on 4-week months, or picking another weekday for them, lines them up with the period `now` is in: #
+    # the current one starts with the week holding that period's start. Months already starting on the chosen #
+    # weekday stay where they are, even after switching to something else and back #
+    changed = {**settings, **changes}
+    if not four_weeks_on(changed):
+        return changed
+    kept = settings.get("four_week_start")
+    if kept is not None and kept.weekday() == changed["start_weekday"]:
+        return changed
+    start = period_bounds(now, settings)[0]
+    return {**changed, "four_week_start": week_start(start, changed["start_weekday"])}
+
 ## PERIOD BOUNDARIES (EITHER MODE) ##
 
 def period_bounds(moment, settings):
@@ -56,12 +83,15 @@ def period_bounds(moment, settings):
     if settings["mode"] == "weekly":
         start = weekly_period_start(moment, settings["start_weekday"])
         return start, next_weekly_period_start(start, settings["start_weekday"])
+    if four_weeks_on(settings):
+        start = four_week_period_start(moment, settings["four_week_start"])
+        return start, start + FOUR_WEEKS
     start = period_start(moment, settings["start_day"])
     return start, next_period_start(start, settings["start_day"])
 
 def period_weeks(start, end):
     # Monthly periods are 28-31 days, so week 4 absorbs the leftover days (7-10 days long) #
-    # Weekly-mode periods are already whole weeks, 4 or 5 of them #
+    # Weekly-mode periods are already whole weeks, 4 or 5 of them, and 4-week months are exactly 4 #
     bounds = [start + timedelta(weeks=i) for i in range((end - start).days // 7)] + [end]
     return list(zip(bounds, bounds[1:]))
 

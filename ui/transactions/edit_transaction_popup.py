@@ -1,6 +1,6 @@
-from budgets import budget_of
-from named_lists import NAME_KINDS
-from transactions import in_budget, update_transaction
+from core.budgets import budget_of
+from core.named_lists import NAME_KINDS
+from core.transactions import in_budget, update_transaction
 from ui.buttons.flat_button import flat_button, show_color
 from ui.common.expanding_popup import button_row
 from ui.theme import GREEN, RED, WHITE

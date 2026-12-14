@@ -1,7 +1,7 @@
 from kivy.uix.label import Label
 from kivy.metrics import dp
 
-from budget_periods import format_money
+from core.budget_periods import format_money
 from ui.buttons.flat_button import flat_button
 from ui.common.card_popup import CardPopup
 from ui.common.expanding_popup import button_row, form_layout

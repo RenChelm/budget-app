@@ -7,9 +7,9 @@ from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.metrics import dp, sp
 
-from budget_periods import format_money, format_period
-from named_lists import name_color
-from past_months import months_text, past_months, past_stats, trend_text
+from core.budget_periods import format_money, format_period
+from core.named_lists import name_color
+from core.past_months import months_text, past_months, past_stats, trend_text
 from ui.budget.budget_menu import ALL_BUDGETS, BudgetTitle, possessive
 from ui.common.back_screen import BackScreen
 from ui.common.layout import fill_text

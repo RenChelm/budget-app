@@ -4,8 +4,8 @@ from datetime import datetime
 
 import pytest
 
-from budgets import for_budget
-from storage import SavedData
+from core.budgets import for_budget
+from core.storage import SavedData
 
 SCRIPT = os.path.join(os.path.dirname(os.path.dirname(__file__)), "scripts", "dummy_data.py")
 NOW = datetime(2026, 12, 8, 17, 30)
@@ -44,6 +44,7 @@ def test_dummy_data_loads_six_budgets_with_transactions_up_to_now(dummy_data, tm
     assert not for_budget(app.saved_amounts, "Holiday Fund", "Everyday")
     assert app.budgets[1]["settings"]["max_per"] == "month"
     assert app.budgets[2]["settings"]["mode"] == "weekly"
+    assert app.budgets[3]["settings"]["start_on"] == "weekday" and app.budgets[3]["settings"]["four_week_start"].weekday() == 6
 
 
 def test_dummy_data_covers_refunds_money_coming_in_and_older_transactions_without_a_budget(dummy_data, tmp_path):
@@ -96,7 +97,7 @@ def test_dummy_data_is_busier_around_the_holidays(dummy_data, tmp_path):
 ## PREDICTED SPENDING ##
 
 def test_each_budget_shows_a_different_side_of_predicted_spending(dummy_data, tmp_path):
-    from predictions import predict_budgets
+    from core.predictions import predict_budgets
 
     app = _load(dummy_data, tmp_path)
     found = {budget["name"]: prediction for budget, prediction in
@@ -123,7 +124,7 @@ def test_dummy_data_remembers_earlier_visa_statements(dummy_data, tmp_path):
 
 
 def test_the_dummy_statement_has_a_row_for_every_review_note(dummy_data, tmp_path):
-    from statement_import import MONEY_IN, SEEN, TRANSFER, TYPED_IN, check_rows, parse_rows, read_statement
+    from core.statement_import import MONEY_IN, SEEN, TRANSFER, TYPED_IN, check_rows, parse_rows, read_statement
 
     app = _load(dummy_data, tmp_path)
     data = (tmp_path / dummy_data.STATEMENT_FILE).read_bytes()

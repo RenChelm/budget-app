@@ -4,7 +4,7 @@ from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.stencilview import StencilView
 from kivy.metrics import dp
 
-from named_lists import NAME_KINDS, name_color
+from core.named_lists import NAME_KINDS, name_color
 from ui.buttons.rounded_button import RoundedButton
 from ui.buttons.flat_button import show_color
 from ui.common.layout import shorten_text

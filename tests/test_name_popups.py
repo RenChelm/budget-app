@@ -9,10 +9,10 @@ from kivy.uix.button import Button
 from ui.identifiers.category_edit_popup import CategoryEditPopup, PALETTE
 from ui.buttons.flat_button import PLAIN_COLOR
 from helpers import list_hints, listed, row_button, rows_on_screen
-from named_lists import add_name, edit_name, find_entry, matching, name_color, sorted_by_name
+from core.named_lists import add_name, edit_name, find_entry, matching, name_color, sorted_by_name
 from ui.identifiers.name_select_popup import NameSelectPopup
 from ui.inputs.text_box import TextBox
-from storage import SavedData
+from core.storage import SavedData
 
 RED, BLUE = list(PALETTE[0]), list(PALETTE[5])
 

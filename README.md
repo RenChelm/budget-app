@@ -21,7 +21,7 @@ A mobile-friendly personal finance tracker built with **Python** and the **Kivy 
 - Colors come from the defaults or a color wheel, and colors picked on the wheel are saved for reuse. Text on a colored button turns black or white to stay readable.
 
 ### Budgets
-- **Budget periods**: Monthly (starts on a day of the month you pick and splits into 4 weeks, where the longer last week can have its own max) or Weekly (7-day weeks starting on a weekday you pick).
+- **Budget periods**: Monthly (starts on a day of the month you pick and splits into 4 weeks, where the longer last week can have its own max) or Weekly (7-day weeks starting on a weekday you pick). A monthly budget can start on a weekday instead, so its weeks line up with weekly budgets', and every month is then 4 weeks.
 - **Weekly or monthly max**: Monthly budgets can have one max for the whole month in place of weekly ones. Changing a max only affects the current period onward.
 - **Leftovers and overspending**: When a week or month ends, the app offers to add what's left to the next one or subtract what was overspent. You can change your answer later in Spending History.
 - **Multiple budgets**: Keep separate budgets, each with its own period, max and transactions (the Custom lists are shared). Switch budgets, or see All Budgets together, from the menu under the title, and add, edit or remove them from Budgets in the three-bar menu.
@@ -35,6 +35,7 @@ A mobile-friendly personal finance tracker built with **Python** and the **Kivy 
 ### Settings
 - Open Settings from the three-bar menu in the top right. Changes are saved and show straight away.
 - **Show transactions**: Week by Week (swipe between weeks) or the month's weeks so far in one list to scroll through, each under a divider showing its first and last day. The current week is at the top, and sorting sorts within each week. The bottom of the screen shows the budget of whichever week takes up most of the list on screen. All Budgets always shows the whole month in one list.
+- **All Budgets' months**: Calendar months, or 4 weeks starting on a weekday you pick, so All Budgets' weeks line up with weekly budgets'.
 - **Category names**: Turn the category name behind each row off, or make it fainter or bolder with a slider. A sample row shows how it'll look.
 - **Color schemes**: Pick from nine color schemes (Forest is the original), or turn on Match the budget's color to color the app after the budget being shown.
 
@@ -118,9 +119,13 @@ Key build configuration:
 
 ## Project Structure
 
-The top-level `.py` files have no Kivy in them, so they're easy to test. Their functions return new lists instead of changing the old ones.
-
 - `main.py`: Entry point and core application logic.
+- `android_src/org/ren/budgetapp/BackSwipeFilter.java`: Keeps Android's edge back swipe from also tapping whatever it starts on.
+
+**`core/`**
+
+The files in `core/` have no Kivy in them, so they're easy to test. Their functions return new lists instead of changing the old ones.
+
 - `budget_periods.py`: Period and week boundaries, max history and week summaries.
 - `budgets.py`: Adding, renaming and finding budgets, and which budget a transaction belongs to.
 - `transactions.py`: Adding, editing, deleting, refunding and sorting transactions.
@@ -130,7 +135,6 @@ The top-level `.py` files have no Kivy in them, so they're easy to test. Their f
 - `search.py`: Matching transactions to a search, and the month or week being searched.
 - `named_lists.py`: Finding, adding, renaming and merging list entries (the Custom lists and budgets), plus the built-in categories.
 - `storage.py`: Reading and writing the JSON files (the only place they're touched), including data saved before there were multiple budgets, the Settings screen's settings and what's been imported.
-- `android_src/org/ren/budgetapp/BackSwipeFilter.java`: Keeps Android's edge back swipe from also tapping whatever it starts on.
 
 **`ui/`**
 - `theme.py`: The app's colors, border width and corner radius, plus the color schemes and the scheme in use, which screens, buttons and menus follow as it changes.

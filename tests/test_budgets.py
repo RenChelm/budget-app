@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from budgets import (
+from core.budgets import (
     add_budget,
     budget_of,
     for_budget,

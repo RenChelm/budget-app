@@ -6,7 +6,7 @@ from kivy.app import App
 from kivy.clock import Clock
 
 from helpers import build_app, make_entry
-from search import scope_bounds
+from core.search import scope_bounds
 
 COFFEE = {"name": "Coffee", "color": [0.5, 0.3, 0.1, 1]}
 

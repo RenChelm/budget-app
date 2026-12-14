@@ -9,12 +9,12 @@ from kivy.uix.button import Button
 from kivy.uix.gridlayout import GridLayout
 
 from helpers import list_hints, listed, row_button, rows_on_screen
-from named_lists import DEFAULT_CATEGORIES, add_category, delete_entry, edit_category
+from core.named_lists import DEFAULT_CATEGORIES, add_category, delete_entry, edit_category
 from ui.identifiers.category_select_popup import CategorySelectPopup
 from ui.identifiers.category_edit_popup import CategoryEditPopup, PALETTE, _normalize
 from ui.identifiers.color_wheel_popup import ColorWheelPopup
 from ui.inputs.text_box import TextBox
-from storage import SavedData
+from core.storage import SavedData
 
 
 NO_SAVED_COLORS = SimpleNamespace(saved_colors=[])

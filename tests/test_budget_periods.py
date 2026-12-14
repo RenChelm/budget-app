@@ -2,12 +2,13 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from budget_periods import (
+from core.budget_periods import (
     carry_over_choice,
     category_totals,
     format_money,
     format_period,
     format_range,
+    four_week_period_start,
     history_periods,
     name_totals,
     next_period_start,
@@ -23,6 +24,7 @@ from budget_periods import (
     week_summary,
     weekly_max_for,
     weekly_period_start,
+    with_period_changes,
 )
 from helpers import make_entry
 
@@ -133,6 +135,98 @@ def test_period_bounds_follows_the_mode():
     assert period_bounds(moment, make_settings("monthly", start_day=15)) == (datetime(2026, 10, 15), datetime(2026, 11, 15))
     assert period_bounds(moment, make_settings("weekly", start_day=15)) == (datetime(2026, 10, 5), datetime(2026, 11, 2))
     assert period_bounds(moment, make_settings("weekly", start_weekday=6)) == (datetime(2026, 10, 4), datetime(2026, 11, 1))
+
+
+## 4-WEEK MONTHS (MONTHLY, STARTING ON A WEEKDAY) ##
+
+NOV_29 = datetime(2026, 11, 29)     # A Sunday #
+DEC_13 = datetime(2026, 12, 13, 9, 0)
+
+
+def four_week_settings(four_week_start=NOV_29, start_weekday=6, **kwargs):
+    return {**make_settings(start_weekday=start_weekday, **kwargs), "start_on": "weekday", "four_week_start": four_week_start}
+
+
+@pytest.mark.parametrize("moment, expected", [
+    (datetime(2026, 12, 13, 9, 30), NOV_29),
+    (datetime(2026, 12, 26, 23, 59), NOV_29),                      # Last minute of it #
+    (datetime(2026, 12, 27), datetime(2026, 12, 27)),               # 4 weeks on #
+    (datetime(2026, 11, 28, 23, 59), datetime(2026, 11, 1)),        # Before the one they're counted from #
+])
+def test_four_week_period_start_counts_four_weeks_either_way(moment, expected):
+    assert four_week_period_start(moment, NOV_29) == expected
+
+
+def test_four_week_months_are_four_seven_day_weeks_starting_on_the_weekday():
+    start, end = period_bounds(DEC_13, four_week_settings())
+    weeks = period_weeks(start, end)
+
+    assert (start, end) == (NOV_29, datetime(2026, 12, 27))
+    assert [(we - ws).days for ws, we in weeks] == [7, 7, 7, 7]
+    assert all(ws.weekday() == 6 for ws, we in weeks)
+
+
+def test_four_week_months_only_apply_to_monthly_mode_starting_on_a_weekday():
+    weekly = {**four_week_settings(), "mode": "weekly"}
+    by_day = {**four_week_settings(), "start_on": "day"}
+
+    assert period_bounds(DEC_13, weekly) == (datetime(2026, 12, 6), datetime(2027, 1, 3))
+    assert period_bounds(DEC_13, by_day) == (datetime(2026, 12, 1), datetime(2027, 1, 1))
+
+
+def test_turning_on_four_week_months_starts_the_current_one_with_the_week_holding_the_months_start():
+    # Dec 1 is a Tuesday, so the month starts the Sunday before #
+    settings = with_period_changes(make_settings(), {"start_on": "weekday", "start_weekday": 6}, DEC_13)
+
+    assert settings["four_week_start"] == NOV_29
+    assert period_bounds(DEC_13, settings) == (NOV_29, datetime(2026, 12, 27))
+
+
+def test_turning_on_four_week_months_from_weekly_mode_starts_with_that_months_first_week():
+    settings = with_period_changes(make_settings("weekly", start_weekday=6), {"mode": "monthly", "start_on": "weekday"}, DEC_13)
+
+    assert settings["four_week_start"] == datetime(2026, 12, 6)
+
+
+def test_four_week_months_on_the_same_weekday_stay_where_they_are():
+    # Even after switching to weekly mode and back months later #
+    weekly = {**four_week_settings(), "mode": "weekly"}
+
+    assert with_period_changes(weekly, {"mode": "monthly"}, datetime(2027, 3, 1))["four_week_start"] == NOV_29
+    assert with_period_changes(four_week_settings(), {"start_day": 20}, DEC_13)["four_week_start"] == NOV_29
+
+
+def test_picking_another_weekday_moves_four_week_months_to_the_week_holding_the_current_ones_start():
+    settings = with_period_changes(four_week_settings(), {"start_weekday": 0}, DEC_13)     # Monday #
+
+    assert settings["four_week_start"] == datetime(2026, 11, 23)
+    assert period_bounds(DEC_13, settings) == (datetime(2026, 11, 23), datetime(2026, 12, 21))
+
+
+def test_period_changes_without_four_week_months_leave_them_alone():
+    assert with_period_changes(make_settings(), {"start_day": 15}, DEC_13) == {**make_settings(), "start_day": 15}
+    assert "four_week_start" not in with_period_changes(make_settings(), {"mode": "weekly", "start_on": "weekday"}, DEC_13)
+
+
+def test_four_week_months_in_history_have_no_long_week_and_add_leftovers_as_months():
+    settings = four_week_settings(
+        weekly_max_history=[{"from": datetime(2026, 11, 1), "amount": 100.0}],
+        long_week_max_history=[{"from": datetime(2026, 11, 1), "amount": 200.0}],
+    )
+    transactions = [make_entry(300.0, datetime(2026, 11, 10))]
+
+    periods = history_periods(transactions, settings, DEC_13)
+    last, current = pending_carry_over(periods, "monthly")
+
+    assert [(p["start"], p["end"]) for p in periods] == [(datetime(2026, 11, 1), NOV_29), (NOV_29, datetime(2026, 12, 27))]
+    assert [w["budget"] for w in periods[0]["weeks"]] == [100.0] * 4
+    assert (last["start"], last["carry_over"]["amount"], current["start"]) == (datetime(2026, 11, 1), 100.0, NOV_29)
+
+    settings["carry_overs"] = [answer(datetime(2026, 11, 1), NOV_29, mode="monthly")]
+    current = history_periods(transactions, settings, DEC_13)[-1]
+
+    assert [w["carried_in"] for w in current["weeks"]] == [25.0] * 4
+    assert current["budget"] == 500.0
 
 
 ## WEEKLY MAX ##
@@ -768,7 +862,7 @@ def test_weekly_mode_weeks_have_no_months_left():
 @pytest.mark.parametrize("max_per", ["week", "month"])
 def test_spending_exactly_the_max_is_not_over_it(max_per):
     # 0.1 + 0.2 is a tiny bit more than 0.3 #
-    from storage import decode_budget_settings
+    from core.storage import decode_budget_settings
     changes = [{"from": "2026-10-01", "amount": 0.3}]
     settings = decode_budget_settings({"max_per": max_per, "weekly_max_history": changes, "monthly_max_history": changes})
     entries = [make_entry(0.1, datetime(2026, 10, 1)), make_entry(0.2, datetime(2026, 10, 2))]

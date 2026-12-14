@@ -1,6 +1,6 @@
 """Shared by the test files: the real app on a temporary folder, a stand-in for it, and made-up transactions."""
 
-from storage import SavedData
+from core.storage import SavedData
 
 
 def build_app(tmp_path):

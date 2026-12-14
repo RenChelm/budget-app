@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from search import matches, results_text, scope_bounds, search_transactions, step_scope
+from core.search import matches, results_text, scope_bounds, search_transactions, step_scope
 
 COFFEE = {"name": "Coffee", "color": [0.5, 0.3, 0.1, 1]}
 MONTHLY = {"mode": "monthly", "start_day": 1}

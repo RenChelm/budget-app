@@ -1,5 +1,5 @@
-from named_lists import DEFAULT_CATEGORIES, add_category, delete_entry, edit_category, matching
-from transactions import replace_category
+from core.named_lists import DEFAULT_CATEGORIES, add_category, delete_entry, edit_category, matching
+from core.transactions import replace_category
 from ui.buttons.flat_button import show_color
 from ui.identifiers.category_edit_popup import CategoryEditPopup
 from ui.identifiers.search_list_popup import EditableRow, PlainRow, SearchListPopup

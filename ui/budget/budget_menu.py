@@ -6,7 +6,7 @@ from kivy.uix.widget import Widget
 from kivy.graphics import Color, Ellipse, Line
 from kivy.metrics import dp, sp
 
-from budgets import as_entries
+from core.budgets import as_entries
 from ui.buttons.rounded_button import RoundedButton
 from ui.common.card_menu import (
     CARD_PADDING, ROW_HEIGHT, ROW_SPACING, CardMenu, MenuRow, menu_divider, menu_header

@@ -1,4 +1,4 @@
-from named_lists import delete_entry, find_entry
+from core.named_lists import delete_entry, find_entry
 
 ## BUDGET LISTS (EACH CHANGE RETURNS A NEW LIST AND LEAVES THE OLD ONE AS IT WAS) ##
 # A budget is {"name": ..., "color": [r, g, b, a] or None, "settings": {...}}, with the settings budget_periods.py works #

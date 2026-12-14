@@ -1,5 +1,5 @@
-from named_lists import NAME_KIND_PLURALS, NAME_KINDS, add_name, delete_entry, edit_name, find_entry, matching, sorted_by_name
-from transactions import rename_in_transactions
+from core.named_lists import NAME_KIND_PLURALS, NAME_KINDS, add_name, delete_entry, edit_name, find_entry, matching, sorted_by_name
+from core.transactions import rename_in_transactions
 from ui.identifiers.category_edit_popup import CategoryEditPopup
 from ui.identifiers.search_list_popup import EditableRow, SearchListPopup
 

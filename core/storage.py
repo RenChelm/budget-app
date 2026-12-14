@@ -4,9 +4,9 @@ import os
 import shutil
 from datetime import datetime
 
-from budget_periods import history_periods, period_bounds
-from budgets import DEFAULT_BUDGET_NAME, budget_of, for_budget, replace_settings, settings_for
-from statement_import import hash_readable_keys
+from core.budget_periods import history_periods, period_bounds, with_period_changes
+from core.budgets import DEFAULT_BUDGET_NAME, budget_of, for_budget, replace_settings, settings_for
+from core.statement_import import hash_readable_keys
 
 ## READING AND WRITING THE APP'S JSON FILES ##
 # The only place they're read or written; everything else works on plain lists and dicts #
@@ -15,10 +15,14 @@ from statement_import import hash_readable_keys
 # Weekly mode instead keeps every week 7 days, starting on `start_weekday` (0 = Monday) #
 # `carry_overs` records each answer to moving a week's/period's leftover or overspend onto the next one #
 # Monthly mode can instead have one max for the whole month (`max_per` "month", from `monthly_max_history`) #
+# Monthly mode can also start on `start_weekday` (`start_on` "weekday"), making every month 4 weeks counted from #
+# `four_week_start` (see budget_periods.py) #
 DEFAULT_BUDGET_SETTINGS = {
     "mode": "monthly",
     "start_day": 1,
     "start_weekday": 0,
+    "start_on": "day",
+    "four_week_start": None,
     "max_per": "week",
     "weekly_max_history": [],
     "long_week_max_history": [],
@@ -148,6 +152,14 @@ def decode_names(raw, damaged=None):
 
     return _decode_each(raw, decode, damaged)
 
+def _decode_date(value):
+    # A date saved as text, or None if it can't be used #
+    try:
+        date = datetime.fromisoformat(value) if isinstance(value, str) else value
+    except ValueError:
+        return None
+    return date if isinstance(date, datetime) and date.tzinfo is None else None
+
 def _decode_max_change(change):
     decoded = _with_dates(change, ("from",))
     _require(change["amount"] is None or _is_number(change["amount"]))
@@ -166,14 +178,29 @@ def decode_budget_settings(raw, damaged=None):
         raw = None
     settings = {**DEFAULT_BUDGET_SETTINGS, **(raw or {})}
 
-    choices = {"mode": ("monthly", "weekly"), "start_day": range(1, 32), "start_weekday": range(7), "max_per": ("week", "month")}
+    choices = {
+        "mode": ("monthly", "weekly"),
+        "start_day": range(1, 32),
+        "start_weekday": range(7),
+        "start_on": ("day", "weekday"),
+        "max_per": ("week", "month")
+    }
     for key, allowed in choices.items():
         if isinstance(settings[key], (bool, float)) or settings[key] not in allowed:
             damaged.append(settings[key])
             settings[key] = DEFAULT_BUDGET_SETTINGS[key]
 
+    # 4-week months are counted from `four_week_start`, so they can't start on a weekday without it #
+    four_week_start = _decode_date(settings["four_week_start"])
+    if four_week_start is None and settings["four_week_start"] is not None:
+        damaged.append(settings["four_week_start"])
+    if four_week_start is None and settings["start_on"] == "weekday":
+        damaged.append(settings["start_on"])
+        settings["start_on"] = DEFAULT_BUDGET_SETTINGS["start_on"]
+
     return {
         **settings,
+        "four_week_start": four_week_start,
         "weekly_max_history": _decode_each(settings["weekly_max_history"], _decode_max_change, damaged),
         "long_week_max_history": _decode_each(settings["long_week_max_history"], _decode_max_change, damaged),
         "monthly_max_history": _decode_each(settings["monthly_max_history"], _decode_max_change, damaged),
@@ -221,13 +248,18 @@ def decode_budgets(raw, damaged=None):
 # (All Budgets always lists the whole month) #
 # `category_text`: whether rows show their category's name; `category_opacity` is how solid it's drawn (0-1) #
 # `color_scheme`: the scheme's name (see ui/theme.py); `match_budget`: use the shown budget's color for it instead #
+# `all_budgets_start_on`: All Budgets' months are calendar months ("day") or 4 weeks starting on #
+# `all_budgets_start_weekday` ("weekday"), counted from `all_budgets_four_week_start` like a budget's (see budget_periods.py) #
 
 DEFAULT_APP_SETTINGS = {
     "list_by": "week",
     "category_text": True,
     "category_opacity": 0.1,
     "color_scheme": "Forest",
-    "match_budget": False
+    "match_budget": False,
+    "all_budgets_start_on": "day",
+    "all_budgets_start_weekday": 0,
+    "all_budgets_four_week_start": None
 }
 CATEGORY_OPACITY_RANGE = (0.03, 1)
 
@@ -243,7 +275,9 @@ def decode_app_settings(raw, damaged=None):
         "category_text": lambda value: isinstance(value, bool),
         "category_opacity": _is_number,
         "color_scheme": lambda value: isinstance(value, str),
-        "match_budget": lambda value: isinstance(value, bool)
+        "match_budget": lambda value: isinstance(value, bool),
+        "all_budgets_start_on": lambda value: value in ("day", "weekday"),
+        "all_budgets_start_weekday": lambda value: type(value) is int and 0 <= value <= 6
     }
     for key, is_usable in usable.items():
         if not is_usable(settings[key]):
@@ -251,6 +285,16 @@ def decode_app_settings(raw, damaged=None):
             settings[key] = DEFAULT_APP_SETTINGS[key]
     low, high = CATEGORY_OPACITY_RANGE
     settings["category_opacity"] = min(max(settings["category_opacity"], low), high)
+
+    # 4-week months are counted from their start, so they can't be used without it #
+    four_week_start = _decode_date(settings["all_budgets_four_week_start"])
+    if four_week_start is None and settings["all_budgets_four_week_start"] is not None:
+        damaged.append(settings["all_budgets_four_week_start"])
+    if four_week_start is None and settings["all_budgets_start_on"] == "weekday":
+        damaged.append(settings["all_budgets_start_on"])
+        settings["all_budgets_start_on"] = DEFAULT_APP_SETTINGS["all_budgets_start_on"]
+    settings["all_budgets_four_week_start"] = four_week_start
+
     return {key: settings[key] for key in DEFAULT_APP_SETTINGS}
 
 ## BANK STATEMENTS IMPORTED SO FAR, IN imports.json ##
@@ -282,9 +326,29 @@ def decode_imports(raw, damaged=None):
             damaged.append(saved)
     return imports
 
-# All Budgets (every budget's transactions together) has no budget of its own: it's laid out in calendar #
-# months with no max, so it shows what was spent without anything left or over #
+# All Budgets (every budget's transactions together) has no budget of its own: it's laid out in calendar months, #
+# or 4-week months starting on a weekday if Settings says so, with no max, so it shows what was spent without #
+# anything left or over #
 ALL_BUDGETS_SETTINGS = decode_budget_settings(None)
+ALL_BUDGETS_KEYS = {        # The app's settings for All Budgets, and the budget settings they stand for #
+    "all_budgets_start_on": "start_on",
+    "all_budgets_start_weekday": "start_weekday",
+    "all_budgets_four_week_start": "four_week_start"
+}
+
+def settings_for_all_budgets(app_settings):
+    return {**ALL_BUDGETS_SETTINGS, **{key: app_settings[app_key] for app_key, key in ALL_BUDGETS_KEYS.items()}}
+
+def with_app_changes(app_settings, changes, now):
+    # A copy of the app's settings with `changes` made; All Budgets' 4-week months are lined up as a budget's are #
+    # (see with_period_changes) #
+    changed = {**app_settings, **changes}
+    periods = with_period_changes(
+        settings_for_all_budgets(app_settings),
+        {"start_on": changed["all_budgets_start_on"], "start_weekday": changed["all_budgets_start_weekday"]},
+        now
+    )
+    return {**changed, "all_budgets_four_week_start": periods["four_week_start"]}
 
 ## THE APP'S SAVED DATA ##
 # Popups work out a new list with pure functions, then hand it to one of these to keep and save #
@@ -293,7 +357,9 @@ ALL_BUDGETS_SETTINGS = decode_budget_settings(None)
 class SavedData:
     showing_all = False     # All Budgets instead of the current budget #
     imports = {}        # Replaced by what's saved, and never changed in place #
+    app_settings = DEFAULT_APP_SETTINGS         # Replaced by what's saved #
     _history = None     # What history_periods last worked out, and what from #
+    _all_budgets = (None, ALL_BUDGETS_SETTINGS)     # All Budgets' settings, and the app settings they were taken from #
 
     def load_saved_data(self, data_dir, name_kinds):
         self.transactions_file = os.path.join(data_dir, "transactions.json")
@@ -371,8 +437,18 @@ class SavedData:
     def budget_settings(self):
         # The settings the main page and History are laid out by: the budget being shown's, or All Budgets' #
         if self.showing_all:
-            return ALL_BUDGETS_SETTINGS
+            return self.all_budgets_settings
         return self._budget_settings
+
+    @property
+    def all_budgets_settings(self):
+        # Taken from the app's settings again only when All Budgets' part of them changes, so they stay the same #
+        # dict otherwise and History isn't worked out again for nothing (see history_periods) #
+        made_from, settings = self._all_budgets
+        if made_from is not self.app_settings:
+            new = settings_for_all_budgets(self.app_settings)
+            self._all_budgets = (self.app_settings, settings if new == settings else new)
+        return self._all_budgets[1]
 
     @budget_settings.setter
     def budget_settings(self, settings):

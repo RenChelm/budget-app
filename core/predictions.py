@@ -1,8 +1,8 @@
 from datetime import datetime
 
-from budget_periods import history_periods, to_cents
-from budgets import for_budget, settings_for
-from past_months import PAST_MONTHS
+from core.budget_periods import history_periods, to_cents
+from core.budgets import for_budget, settings_for
+from core.past_months import PAST_MONTHS
 
 ## PREDICTED SPENDING (THE PREDICTED SPENDING SCREEN; NO KIVY) ##
 # Worked out from each budget's past months (its budget periods; weekly mode's months of weeks), up to the last #

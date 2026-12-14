@@ -10,12 +10,12 @@ from kivy.uix.screenmanager import ScreenManager
 
 from datetime import datetime
 
-from budgets import add_budget, edit_budget, name_problem, rename_budget, replace_settings, settings_for, with_budgets_filled_in
-from budget_periods import pending_carry_over, period_bounds, set_carry_over, week_summary, with_maxes
-from named_lists import NAME_KINDS, delete_entry
-from statement_import import mark_seen, read_statement, to_transaction
-from storage import SavedData, decode_budget_settings
-from transactions import delete_transaction, rename_in_transactions
+from core.budgets import add_budget, edit_budget, name_problem, rename_budget, replace_settings, settings_for, with_budgets_filled_in
+from core.budget_periods import pending_carry_over, period_bounds, set_carry_over, week_summary, with_maxes, with_period_changes
+from core.named_lists import NAME_KINDS, delete_entry
+from core.statement_import import mark_seen, read_statement, to_transaction
+from core.storage import SavedData, decode_budget_settings, with_app_changes
+from core.transactions import delete_transaction, rename_in_transactions
 from ui.budget.budget_menu import ALL_BUDGETS
 from ui.budget.budget_name_popup import BudgetNamePopup
 from ui.budget.carry_over_popup import CarryOverPopup
@@ -176,10 +176,12 @@ class BudgetApp(SavedData, App):
     ## BUDGET SETTINGS - METHODS ##
 
     def _changed_settings(self, settings, changes=None, now=None, **maxes):
-        # `changes` holds any of mode, start_day, start_weekday and max_per; `maxes` are with_maxes' (none leaves them all) #
+        # `changes` holds any of mode, start_day, start_weekday, start_on and max_per (see with_period_changes); #
+        # `maxes` are with_maxes' (none leaves them all) #
         # A new max applies from the current period on, leaving past periods' max as it was #
-        settings = {**settings, **(changes or {})}
-        return with_maxes(settings, period_bounds(now or datetime.now(), settings)[0], **maxes) if maxes else settings
+        now = now or datetime.now()
+        settings = with_period_changes(settings, changes or {}, now)
+        return with_maxes(settings, period_bounds(now, settings)[0], **maxes) if maxes else settings
 
     def update_budget(self, changes, weekly_max, long_week_max=None, now=None, budget=None, **monthly_max):
         # The monthly max (monthly mode's other choice) is left as it was unless given as `monthly_max` #
@@ -444,12 +446,17 @@ class BudgetApp(SavedData, App):
     def change_app_settings(self, **changes):
         # Saves the Settings screen's changes and shows them straight away #
         old = self.app_settings
-        new = {**old, **changes}
+        old_all_budgets = self.all_budgets_settings
+        new = with_app_changes(old, changes, datetime.now())
         if new == old:
             return
         self.save_app_settings(new)
 
-        if self.week_carousel.whole_period != self.week_carousel.lists_whole_period():
+        if self.showing_all and self.all_budgets_settings is not old_all_budgets:
+            # All Budgets' months changed, so the main page shows the month it's in now #
+            self.update_display()
+            self.show_current_week()
+        elif self.week_carousel.whole_period != self.week_carousel.lists_whole_period():
             # The main page's pages are made again, a week each or one for the whole month #
             start, end = self.week_carousel.period
             self.week_carousel.show_period(start, end)

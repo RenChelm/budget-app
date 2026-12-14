@@ -9,7 +9,7 @@ from kivy.graphics import Color, Line, RoundedRectangle
 from kivy.metrics import dp, sp
 from kivy.utils import get_color_from_hex
 
-from named_lists import NAME_KINDS
+from core.named_lists import NAME_KINDS
 from ui.common.layout import fill_text, wrap_text
 from ui.history.week_row import EMPTY_COLOR, UNCATEGORIZED_COLOR
 

@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from transactions import (
+from core.transactions import (
     add_transaction,
     delete_transaction,
     refund_for,
@@ -140,7 +140,7 @@ def test_sorted_transactions_by_amount_breaks_ties_by_date():
 ## LEFT OUT OF THE BUDGET ##
 
 def test_transactions_are_in_the_budget_unless_left_out():
-    from transactions import in_budget
+    from core.transactions import in_budget
 
     assert in_budget(make_entry(5.0, 1)) is True                       # Saved before the setting existed #
     assert in_budget(make_entry(5.0, 1, in_budget=True)) is True

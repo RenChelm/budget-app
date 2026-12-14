@@ -2,10 +2,10 @@ from datetime import datetime
 
 import pytest
 
-from budget_periods import with_maxes
-from past_months import months_text, past_months, past_stats, top_category, trend, trend_text
-from predictions import based_on_text, predict, predict_budgets, weighted_average
-from storage import decode_budget_settings
+from core.budget_periods import with_maxes
+from core.past_months import months_text, past_months, past_stats, top_category, trend, trend_text
+from core.predictions import based_on_text, predict, predict_budgets, weighted_average
+from core.storage import decode_budget_settings
 
 FOOD = {"name": "Food", "color": [1, 0.6, 0.2, 1]}
 GAS = {"name": "Gas", "color": [0.3, 0.6, 0.9, 1]}

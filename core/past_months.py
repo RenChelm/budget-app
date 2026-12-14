@@ -1,4 +1,4 @@
-from budget_periods import to_cents
+from core.budget_periods import to_cents
 
 ## HOW THE PAST MONTHS WENT (SPENDING HISTORY'S PAST MONTHS SECTION; NO KIVY) ##
 # Each of History's month pages shows the (up to) PAST_MONTHS months before it: what they averaged, whether spending #

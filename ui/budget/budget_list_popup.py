@@ -1,7 +1,7 @@
 from kivy.metrics import dp
 
-from budgets import as_entries
-from named_lists import find_entry, name_color
+from core.budgets import as_entries
+from core.named_lists import find_entry, name_color
 from ui.budget.budget_popup import BudgetPopup
 from ui.buttons.rounded_button import RoundedButton
 from ui.buttons.flat_button import show_color

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from transactions import add_transaction
+from core.transactions import add_transaction
 from ui.buttons.flat_button import wide_button
 from ui.transactions.transaction_form import TransactionForm
 

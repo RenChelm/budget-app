@@ -7,7 +7,7 @@ from kivy.uix.widget import Widget
 from kivy.graphics import Color, Line, RoundedRectangle
 from kivy.metrics import dp, sp
 
-from budget_periods import format_money
+from core.budget_periods import format_money
 from ui.budget.budget_menu import BudgetTitle
 from ui.buttons.menu_button import MENU_BUTTON_SIZE, MenuButton
 from ui.buttons.rounded_button import RoundedButton

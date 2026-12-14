@@ -6,15 +6,15 @@ from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.metrics import dp, sp
 
-from budgets import name_problem, settings_for
-from named_lists import find_entry
-from storage import DEFAULT_BUDGET_SETTINGS
+from core.budgets import name_problem, settings_for
+from core.named_lists import find_entry
+from core.storage import DEFAULT_BUDGET_SETTINGS
 from ui.buttons.flat_button import wide_button
 from ui.common.expanding_popup import POPUP_CHROME, ExpandingPopup, form_layout
 from ui.common.layout import fill_text
 from ui.identifiers.category_edit_popup import ColorChooser
 from ui.inputs.text_box import TextBox
-from budget_periods import (
+from core.budget_periods import (
     format_range,
     next_period_start,
     period_bounds,
@@ -22,6 +22,7 @@ from budget_periods import (
     period_weeks,
     week_start,
     weekly_max_for,
+    with_period_changes,
 )
 from ui.inputs.choice_row import ChoiceRow
 from ui.inputs.number_input import NumberInput
@@ -29,6 +30,7 @@ from ui.inputs.number_input import NumberInput
 MODE_LABELS = {"monthly": "Monthly", "weekly": "Weekly"}
 WEEKDAY_LABELS = {0: "Mon", 1: "Tue", 2: "Wed", 3: "Thu", 4: "Fri", 5: "Sat", 6: "Sun"}
 MAX_PER_LABELS = {"week": "Week", "month": "Month"}
+START_ON_LABELS = {"day": "Day of Month", "weekday": "Weekday"}
 SAVE_HEIGHT = dp(44)
 NOT_GIVEN = object()        # The monthly max isn't being used, so update_budget keeps it as it was #
 MAX_SCREEN_SHARE = 0.9      # Past this the form scrolls, with Save staying put under it #
@@ -110,6 +112,13 @@ class BudgetPopup(ExpandingPopup):
 
         self.weekday_choice = ChoiceRow(WEEKDAY_LABELS, value=settings["start_weekday"], font_size=sp(13), size_hint_y=None, height=dp(40))
 
+        # Monthly mode can start on a weekday instead of a day of the month, to line its weeks up with weekly budgets'; #
+        # every month is then 4 weeks #
+        self.start_on_choice = ChoiceRow(START_ON_LABELS, value=settings["start_on"])
+        self.start_on_row = BoxLayout(size_hint_y=None, height=dp(40), spacing=dp(6))
+        self.start_on_row.add_widget(Label(text="Starts on", size_hint_x=None, width=dp(64)))
+        self.start_on_row.add_widget(self.start_on_choice)
+
         # Only the settings for the chosen mode are shown #
         self.start_label = self._make_label("")
         self.weekly_max_label = self._make_label("Weekly Max ($)")
@@ -123,6 +132,7 @@ class BudgetPopup(ExpandingPopup):
         self.weekday_choice.bind(value=lambda inst, val: self.update_period_preview())
         self.mode_choice.bind(value=lambda inst, val: self.show_mode())
         self.max_per_choice.bind(value=lambda inst, val: self.show_mode())
+        self.start_on_choice.bind(value=lambda inst, val: self.show_mode())
 
         self.save_btn = wide_button("Save", self.save_budget, height=SAVE_HEIGHT)
 
@@ -152,13 +162,19 @@ class BudgetPopup(ExpandingPopup):
             self.start_label.text = "Weeks Start On"
             widgets = [self.weekly_max_label, self.max_input_box, self.start_label, self.weekday_choice]
         else:
-            self.start_label.text = "Budget Starts On Day"
-            start = [self.start_label, self.start_day_input_box]
+            # 4-week months have no long week #
+            if self.four_weeks:
+                self.start_label.text = "Weeks Start On"
+                start = [self.start_on_row, self.start_label, self.weekday_choice]
+            else:
+                self.start_label.text = "Budget Starts On Day"
+                start = [self.start_on_row, self.start_label, self.start_day_input_box]
             if self.per_month:
                 widgets = [self.max_per_row, self.monthly_max_label, self.monthly_max_input_box, *start]
             else:
-                widgets = [self.max_per_row, self.weekly_max_label, self.max_input_box, *start,
-                           self.long_week_label, self.long_week_input_box]
+                widgets = [self.max_per_row, self.weekly_max_label, self.max_input_box, *start]
+                if not self.four_weeks:
+                    widgets += [self.long_week_label, self.long_week_input_box]
 
         self.mode_section.clear_widgets()
         for widget in widgets:
@@ -179,6 +195,10 @@ class BudgetPopup(ExpandingPopup):
     def per_month(self):
         return self.mode_choice.value == "monthly" and self.max_per_choice.value == "month"
 
+    @property
+    def four_weeks(self):
+        return self.mode_choice.value == "monthly" and self.start_on_choice.value == "weekday"
+
     def _parse_start_day(self):
         try:
             start_day = int(self.start_day_input_box.text.strip())
@@ -198,9 +218,17 @@ class BudgetPopup(ExpandingPopup):
         return amount if amount > 0 else False
 
     def update_period_preview(self):
+        now = datetime.now()
         if self.mode_choice.value == "weekly":
-            start = week_start(datetime.now(), self.weekday_choice.value)
+            start = week_start(now, self.weekday_choice.value)
             self.period_label.text = f"This week:\n{format_range(start, start + timedelta(weeks=1))}"
+            return
+
+        # The months saving would give (see with_period_changes) #
+        if self.four_weeks:
+            changes = {"mode": "monthly", "start_on": "weekday", "start_weekday": self.weekday_choice.value}
+            start, end = period_bounds(now, with_period_changes(self.settings, changes, now))
+            self.period_label.text = f"Current period: {format_range(start, end)}\n4 weeks, 28 days"
             return
 
         start_day = self._parse_start_day()
@@ -208,7 +236,7 @@ class BudgetPopup(ExpandingPopup):
             self.period_label.text = "Start day must be 1-31"
             return
 
-        start = period_start(datetime.now(), start_day)
+        start = period_start(now, start_day)
         end = next_period_start(start, start_day)
         long_start, long_end = period_weeks(start, end)[-1]
         days = (long_end - long_start).days
@@ -253,12 +281,13 @@ class BudgetPopup(ExpandingPopup):
 
     def _parse_settings(self):
         # (changes, weekly max, long week max, monthly max) for update_budget, or None after showing what's wrong #
-        monthly = self.mode_choice.value == "monthly"
+        # The start day and long week max are only shown for monthly mode starting on a day of the month #
+        by_day = self.mode_choice.value == "monthly" and not self.four_weeks
 
         # Settings hidden for the other mode keep their saved value if they don't parse #
         start_day = self._parse_start_day()
         if start_day is None:
-            if monthly:
+            if by_day:
                 self.app.show_error("Start day must be\nbetween 1 and 31.")
                 return None
             start_day = self.settings["start_day"]
@@ -267,6 +296,7 @@ class BudgetPopup(ExpandingPopup):
             "mode": self.mode_choice.value,
             "start_day": start_day,
             "start_weekday": self.weekday_choice.value,
+            "start_on": self.start_on_choice.value,
             "max_per": self.max_per_choice.value
         }
 
@@ -285,7 +315,7 @@ class BudgetPopup(ExpandingPopup):
 
         long_week_max = self._parse_amount(self.long_week_input_box)  # Blank means the weekly max #
         if long_week_max is False:
-            if monthly:
+            if by_day:
                 self.app.show_error("Please enter a long week\nmax above $0.")
                 return None
             long_week_max = self.saved_long_week_max

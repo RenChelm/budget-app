@@ -11,9 +11,9 @@ from kivy.clock import Clock
 import main
 import ui.importing.file_picker as file_picker
 from helpers import build_app
-from named_lists import NAME_KINDS
-from statement_import import read_statement, row_key
-from storage import SavedData, decode_imports, decode_transactions, read_json, write_json
+from core.named_lists import NAME_KINDS
+from core.statement_import import read_statement, row_key
+from core.storage import SavedData, decode_imports, decode_transactions, read_json, write_json
 from ui.importing.import_popup import ImportPopup
 from ui.importing.import_review_popup import ImportReviewPopup, ImportRow
 

@@ -7,8 +7,8 @@ from kivy.uix.recycleboxlayout import RecycleBoxLayout
 from kivy.uix.recycleview import RecycleView
 from kivy.uix.recycleview.views import RecycleDataViewBehavior
 
-from budget_periods import format_money
-from statement_import import SEEN
+from core.budget_periods import format_money
+from core.statement_import import SEEN
 from ui.inputs.check_box import ThemedCheckBox
 from ui.buttons.flat_button import wide_button
 from ui.common.card_popup import CardPopup

@@ -1,4 +1,4 @@
-from budget_periods import format_period
+from core.budget_periods import format_period
 from ui.common.back_screen import BackScreen
 from ui.transactions.week_carousel import WeekCarousel
 

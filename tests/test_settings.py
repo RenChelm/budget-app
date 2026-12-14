@@ -7,7 +7,7 @@ from kivy.app import App
 from kivy.clock import Clock
 
 from helpers import build_app, make_entry
-from storage import DEFAULT_APP_SETTINGS, decode_app_settings
+from core.storage import DEFAULT_APP_SETTINGS, decode_app_settings
 from ui import theme
 
 
@@ -29,7 +29,8 @@ def menu_button(app):
 def test_settings_start_at_their_defaults():
     assert decode_app_settings(None) == DEFAULT_APP_SETTINGS
     assert DEFAULT_APP_SETTINGS == {
-        "list_by": "week", "category_text": True, "category_opacity": 0.1, "color_scheme": "Forest", "match_budget": False
+        "list_by": "week", "category_text": True, "category_opacity": 0.1, "color_scheme": "Forest", "match_budget": False,
+        "all_budgets_start_on": "day", "all_budgets_start_weekday": 0, "all_budgets_four_week_start": None
     }
 
 
@@ -141,6 +142,95 @@ def test_settings_has_no_all_budgets_choice(app):
     assert "all_budgets_list_by" not in app.app_settings
 
 
+## ALL BUDGETS' MONTHS ##
+
+def _four_weeks(weekday=6):
+    return {"all_budgets_start_on": "weekday", "all_budgets_start_weekday": weekday}
+
+
+def test_all_budgets_four_week_months_are_read_back_and_unusable_ones_go_back_to_calendar_months():
+    saved = {**_four_weeks(), "all_budgets_four_week_start": "2026-11-29 00:00:00"}
+    damaged = []
+
+    assert decode_app_settings(saved) == {**DEFAULT_APP_SETTINGS, **saved, "all_budgets_four_week_start": datetime(2026, 11, 29)}
+    assert decode_app_settings({**saved, "all_budgets_four_week_start": "soon"}, damaged) == {
+        **DEFAULT_APP_SETTINGS, "all_budgets_start_weekday": 6
+    }
+    assert decode_app_settings({"all_budgets_start_on": "fortnight", "all_budgets_start_weekday": True}, damaged) == DEFAULT_APP_SETTINGS
+    assert len(damaged) == 4
+
+
+def test_turning_on_all_budgets_four_week_months_starts_with_the_week_holding_the_1st():
+    from core.storage import with_app_changes
+
+    # Dec 1 is a Tuesday #
+    changed = with_app_changes(DEFAULT_APP_SETTINGS, _four_weeks(), datetime(2026, 12, 13))
+    assert changed["all_budgets_four_week_start"] == datetime(2026, 11, 29)
+
+    # Other settings leave them where they are #
+    later = with_app_changes(changed, {"color_scheme": "Ocean"}, datetime(2027, 3, 1))
+    assert later["all_budgets_four_week_start"] == datetime(2026, 11, 29)
+
+
+def test_all_budgets_follows_its_four_week_months_and_the_budgets_keep_their_own(app):
+    from core.budget_periods import week_start
+
+    app.show_all_budgets()
+    app.change_app_settings(**_four_weeks())
+
+    now = datetime.now()
+    first = week_start(datetime(now.year, now.month, 1), 6)
+    start, end = app.week_carousel.period
+    assert app.budget_settings["start_on"] == "weekday" and app.budget_settings["weekly_max_history"] == []
+    assert (end - start).days == 28 and start.weekday() == 6
+    assert (start - first).days % 28 == 0
+    assert app.budgets[0]["settings"]["start_on"] == "day"
+
+    app.switch_budget(app.budgets[0]["name"])
+    assert app.week_carousel.period[0].day == 1
+
+
+def test_all_budgets_four_week_months_are_saved_and_loaded_again(app, tmp_path):
+    app.change_app_settings(**_four_weeks())
+    saved = app.app_settings["all_budgets_four_week_start"]
+
+    reloaded = build_app(tmp_path)
+    reloaded.show_all_budgets()
+
+    assert reloaded.app_settings["all_budgets_four_week_start"] == saved
+    assert reloaded.week_carousel.period[0].weekday() == 6
+
+
+def test_other_settings_dont_make_all_budgets_history_again(app):
+    app.show_all_budgets()
+    settings = app.budget_settings
+
+    app.change_app_settings(color_scheme="Ocean")
+
+    assert app.budget_settings is settings
+
+
+def test_the_settings_screen_shows_the_weekday_only_for_four_week_months(app):
+    app.open_settings()
+    screen = app.settings_screen
+    assert screen.all_start_on.value == "day"
+    assert screen.all_weekday.parent is None
+    assert screen.all_budgets_hint.text == "Each month runs from the 1st to its last day."
+
+    screen.all_start_on.buttons["weekday"].dispatch("on_release")
+    screen.all_weekday.buttons[6].dispatch("on_release")
+
+    assert app.app_settings["all_budgets_start_on"] == "weekday"
+    assert app.app_settings["all_budgets_start_weekday"] == 6
+    children = screen.content.children
+    assert children.index(screen.all_weekday) == children.index(screen.all_start_on) - 1     # Just under it #
+    assert "This month:" in screen.all_budgets_hint.text
+
+    screen.all_start_on.buttons["day"].dispatch("on_release")
+
+    assert screen.all_weekday.parent is None
+
+
 ## WEEK DIVIDERS IN THE WHOLE MONTH ##
 
 DEC_WEEKS = [(datetime(2026, 12, d), datetime(2026, 12, d + 7)) for d in (1, 8, 15)] + [(datetime(2026, 12, 22), datetime(2027, 1, 1))]
@@ -204,7 +294,7 @@ def test_the_month_list_has_a_divider_above_each_week(app):
     app.save_transactions([make_entry(5.0, now)])
     app.change_app_settings(list_by="month")
 
-    from budget_periods import period_weeks
+    from core.budget_periods import period_weeks
 
     data = app.week_carousel.current_slide.rv.data
     dividers = [row for row in data if row.get("viewclass") == "WeekDivider"]
@@ -256,7 +346,7 @@ def test_going_back_to_week_by_week_brings_the_weeks_back(app):
 
 
 def test_a_week_opened_from_history_is_still_a_week(app):
-    from budget_periods import period_bounds, period_weeks
+    from core.budget_periods import period_bounds, period_weeks
 
     app.change_app_settings(list_by="month")
     start, end = period_bounds(datetime.now(), app.budget_settings)

@@ -2,7 +2,7 @@ from datetime import datetime
 
 import pytest
 
-from statement_import import (
+from core.statement_import import (
     MONEY_IN, SEEN, TRANSFER, TYPED_IN, check_rows, date_choices, guess_spending_is_negative, mark_seen, parse_amount,
     parse_rows, read_statement, to_transaction
 )

@@ -1,7 +1,7 @@
 from datetime import timedelta
 
-from budget_periods import format_money, period_bounds, period_weeks, to_cents
-from transactions import in_budget
+from core.budget_periods import format_money, period_bounds, period_weeks, to_cents
+from core.transactions import in_budget
 
 ## SEARCHING TRANSACTIONS (THE SEARCH SCREEN; NO KIVY) ##
 # A search looks through a transaction's amount, date and time, category, note, retailer/platform, brand/creator and #
@@ -93,7 +93,7 @@ def results_text(pairs):
     return f"{count} transaction{'' if count == 1 else 's'} · {format_money(total_spent(pairs))} spent"
 
 ## THE MONTH OR WEEK BEING SEARCHED ##
-# Months are the budget's own periods (calendar months for All Budgets, or weekly mode's month of weeks), and weeks #
+# Months are the budget's own periods (All Budgets' are set in Settings; weekly mode's are months of weeks), and weeks #
 # are the weeks the main page shows #
 
 def scope_bounds(scope, moment, settings):

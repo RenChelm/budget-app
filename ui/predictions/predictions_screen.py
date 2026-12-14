@@ -8,8 +8,8 @@ from kivy.uix.scrollview import ScrollView
 from kivy.uix.widget import Widget
 from kivy.metrics import dp, sp
 
-from budget_periods import format_money, format_range
-from predictions import based_on_text, predict_budgets
+from core.budget_periods import format_money, format_range
+from core.predictions import based_on_text, predict_budgets
 from ui import theme
 from ui.common.back_screen import BackScreen
 from ui.common.card_look import CARD_BORDER_ALPHA

@@ -8,8 +8,10 @@ from kivy.uix.label import Label
 from kivy.uix.scrollview import ScrollView
 from kivy.metrics import dp, sp
 
-from storage import CATEGORY_OPACITY_RANGE
+from core.budget_periods import format_range, period_bounds
+from core.storage import CATEGORY_OPACITY_RANGE, settings_for_all_budgets
 from ui import theme
+from ui.budget.budget_popup import WEEKDAY_LABELS
 from ui.buttons.rounded_button import RoundedButton
 from ui.common.back_screen import BackScreen
 from ui.common.layout import fill_text, wrap_text
@@ -20,6 +22,7 @@ from ui.theme import SCHEME_NAMES, WHITE, faded, named_scheme
 from ui.transactions.entry_row import ROW_HEIGHT, EntryRow
 
 LIST_BY_OPTIONS = {"week": "Week by Week", "month": "Whole Month"}
+ALL_BUDGETS_START_OPTIONS = {"day": "1st of the Month", "weekday": "Weekday"}
 SIDE_PADDING = dp(16)
 SECTION_GAP = dp(22)
 HEADER_COLOR = (1, 1, 1, 0.55)
@@ -132,6 +135,21 @@ class SettingsScreen(BackScreen):
         self.content.add_widget(BoxLayout(size_hint_y=None, height=dp(4)))
         self.content.add_widget(self.preview)
 
+        ## ALL BUDGETS ##
+
+        # Calendar months, or 4-week months starting on a weekday to line up with weekly budgets' weeks #
+        self.content.add_widget(section_header("ALL BUDGETS"))
+        self.content.add_widget(setting_label("Months start on"))
+        self.all_start_on = ChoiceRow(ALL_BUDGETS_START_OPTIONS, size_hint_y=None, height=dp(40))
+        self.all_start_on.bind(value=lambda inst, value: self._change(all_budgets_start_on=value))
+        self.content.add_widget(self.all_start_on)
+
+        # Put in under the row above only while it's on Weekday #
+        self.all_weekday = ChoiceRow(WEEKDAY_LABELS, font_size=sp(13), size_hint_y=None, height=dp(40))
+        self.all_weekday.bind(value=lambda inst, value: self._change(all_budgets_start_weekday=value))
+        self.all_budgets_hint = hint("")
+        self.content.add_widget(self.all_budgets_hint)
+
         ## COLORS ##
 
         self.content.add_widget(section_header("COLORS"))
@@ -190,6 +208,7 @@ class SettingsScreen(BackScreen):
             "Every transaction from this month in one list." if settings["list_by"] == "month"
             else "Swipe sideways between this month's weeks."
         )
+        self._show_all_budgets(settings)
         self.category_text.active = settings["category_text"]
         self.opacity_slider.value = settings["category_opacity"]
         self.opacity_slider.disabled = not settings["category_text"]
@@ -203,6 +222,24 @@ class SettingsScreen(BackScreen):
         self.scroll.bar_inactive_color = faded(theme.color("accent"), 0.25)
         self._slid(self.opacity_slider, self.opacity_slider.value)
         self.refreshing = False
+
+    def _show_all_budgets(self, settings):
+        four_weeks = settings["all_budgets_start_on"] == "weekday"
+        self.all_start_on.value = settings["all_budgets_start_on"]
+        self.all_weekday.value = settings["all_budgets_start_weekday"]
+        for row in (self.all_start_on, self.all_weekday):
+            row.update_buttons()        # In case only the color scheme changed #
+
+        if four_weeks and self.all_weekday.parent is None:
+            self.content.add_widget(self.all_weekday, index=self.content.children.index(self.all_start_on))
+        elif not four_weeks and self.all_weekday.parent is not None:
+            self.content.remove_widget(self.all_weekday)
+
+        start, end = period_bounds(datetime.now(), settings_for_all_budgets(settings))
+        self.all_budgets_hint.text = (
+            f"Every month is 4 weeks, so its weeks line up with weekly budgets'. This month: {format_range(start, end)}."
+            if four_weeks else "Each month runs from the 1st to its last day."
+        )
 
     def go_back(self):
         self.app.show_main()

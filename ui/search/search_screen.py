@@ -9,8 +9,8 @@ from kivy.uix.recycleboxlayout import RecycleBoxLayout
 from kivy.uix.recycleview import RecycleView
 from kivy.metrics import dp, sp
 
-from budget_periods import format_period, format_range
-from search import FIELDS, SCOPES, results_text, scope_bounds, search_transactions, step_scope
+from core.budget_periods import format_period, format_range
+from core.search import FIELDS, SCOPES, results_text, scope_bounds, search_transactions, step_scope
 from ui.buttons.chevron_button import ChevronButton
 from ui.buttons.rounded_button import RoundedButton
 from ui.common.back_screen import BackScreen

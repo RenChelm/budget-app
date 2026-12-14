@@ -3,8 +3,8 @@ from datetime import datetime
 from kivy.metrics import dp, sp
 from kivy.uix.label import Label
 
-from named_lists import name_color
-from statement_import import check_rows, date_choices, guess_spending_is_negative, parse_rows
+from core.named_lists import name_color
+from core.statement_import import check_rows, date_choices, guess_spending_is_negative, parse_rows
 from ui.budget.budget_list_popup import BudgetChoiceButton
 from ui.buttons.flat_button import show_color, wide_button
 from ui.buttons.rounded_button import RoundedButton

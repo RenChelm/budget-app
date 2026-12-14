@@ -473,6 +473,8 @@ def test_budget_defaults_to_calendar_months_without_max(app):
         "mode": "monthly",
         "start_day": 1,
         "start_weekday": 0,
+        "start_on": "day",
+        "four_week_start": None,
         "max_per": "week",
         "weekly_max_history": [],
         "long_week_max_history": [],
@@ -490,6 +492,8 @@ def test_update_budget_persists_and_reloads(app, tmp_path):
         "mode": "monthly",
         "start_day": 15,
         "start_weekday": 0,
+        "start_on": "day",
+        "four_week_start": None,
         "max_per": "week",
         "weekly_max_history": [{"from": datetime(2026, 10, 15), "amount": 150.0}],
         "long_week_max_history": [],
@@ -508,8 +512,19 @@ def test_update_budget_persists_weekly_mode(app, tmp_path):
     assert reloaded.budget_settings["weekly_max_history"] == [{"from": datetime(2026, 10, 4), "amount": 150.0}]
 
 
+def test_update_budget_persists_four_week_months(app, tmp_path):
+    # Dec 1 is a Tuesday, so the first 4-week month starts the Sunday before #
+    app.update_budget({"start_on": "weekday", "start_weekday": 6}, 150.0, now=datetime(2026, 12, 13))
+
+    reloaded = build_app(tmp_path)
+
+    assert reloaded.budget_settings["start_on"] == "weekday"
+    assert reloaded.budget_settings["four_week_start"] == datetime(2026, 11, 29)
+    assert reloaded.budget_settings["weekly_max_history"] == [{"from": datetime(2026, 11, 29), "amount": 150.0}]
+
+
 def test_switching_modes_keeps_the_current_max_for_the_new_period(app):
-    from budget_periods import weekly_max_for
+    from core.budget_periods import weekly_max_for
 
     app.update_budget({"start_day": 15}, 100.0, now=datetime(2026, 9, 20))
     app.update_budget({"start_day": 15}, 150.0, now=datetime(2026, 10, 22))
@@ -522,7 +537,7 @@ def test_switching_modes_keeps_the_current_max_for_the_new_period(app):
 
 
 def test_update_budget_keeps_previous_periods_max(app):
-    from budget_periods import weekly_max_for
+    from core.budget_periods import weekly_max_for
 
     app.update_budget({"start_day": 15}, 150.0, now=datetime(2026, 9, 20))
     app.update_budget({"start_day": 15}, 200.0, now=datetime(2026, 10, 22))
@@ -541,6 +556,8 @@ def test_build_handles_corrupt_budget_json(tmp_path, kivy_window):
         "mode": "monthly",
         "start_day": 1,
         "start_weekday": 0,
+        "start_on": "day",
+        "four_week_start": None,
         "max_per": "week",
         "weekly_max_history": [],
         "long_week_max_history": [],
@@ -849,7 +866,7 @@ def _spend_last_week(app, amount):
 
 
 def _week(app, start):
-    from budget_periods import week_summary
+    from core.budget_periods import week_summary
 
     return week_summary(app.history_periods(datetime.now(), since=start), start)
 
@@ -2088,7 +2105,7 @@ def test_saving_the_budget_popup_writes_the_budgets_once(app, monkeypatch, new, 
     popup.max_input_box.text = "75"
     popup.colors.selected_color = color
     writes = []
-    monkeypatch.setattr("storage.write_json", lambda path, data: writes.append(path))
+    monkeypatch.setattr("core.storage.write_json", lambda path, data: writes.append(path))
 
     popup.save_budget()
 

@@ -1,8 +1,8 @@
 from kivy.uix.label import Label
 from kivy.metrics import dp
 
-from budget_periods import format_money
-from transactions import add_transaction, in_budget, refund_for
+from core.budget_periods import format_money
+from core.transactions import add_transaction, in_budget, refund_for
 from ui.buttons.flat_button import flat_button
 from ui.common.expanding_popup import ExpandingPopup, button_row, form_layout
 from ui.common.layout import wrap_text

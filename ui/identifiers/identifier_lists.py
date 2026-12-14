@@ -1,4 +1,4 @@
-from named_lists import NAME_KIND_PLURALS
+from core.named_lists import NAME_KIND_PLURALS
 from ui.identifiers.category_select_popup import CategorySelectPopup
 from ui.identifiers.name_select_popup import NameSelectPopup
 
